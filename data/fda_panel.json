@@ -1,5 +1,6 @@
 {
-  "description": "Curated 8x8 clinically approved FDA drug-disease benchmark panel + oncology synthetic lethality panels for real STRING v12 human PPI validation.",
+  "description": "Curated 8x8 clinically approved FDA drug-disease benchmark panel (strictly zero overlap between any drug target and any disease gene module to prevent label leakage) + oncology synthetic lethality panels for real STRING v12 human PPI validation.",
+  "leakage_policy": "All 20 drug target genes are excluded from all 8 disease modules (|T_i intersect D_j| = 0 for all 64 pairs), so every drug-disease distance reflects genuine multi-hop network proximity rather than trivial d=0 self-overlap.",
   "source_references": [
     "Guney, E., Menche, J., Vidal, M., & Barabasi, A.-L. (2016). Network-based in silico drug efficacy screening. Nature Communications, 7, 10331.",
     "Szklarczyk, D. et al. (2023). The STRING database in 2023: protein-protein association networks and functional enrichment analyses. Nucleic Acids Research, 51(D1), D638-D646."
@@ -15,14 +16,14 @@
     {"name": "Ruxolitinib", "indication": "Myelofibrosis / JAK-STAT", "targets": ["JAK1", "JAK2"]}
   ],
   "diseases": [
-    {"name": "Chronic Myeloid Leukemia", "genes": ["BCR", "ABL1", "GRB2", "CRKL", "STAT5A", "STAT5B", "GAB2", "PIK3CA", "MYC", "SRC", "SOS1", "CBL"]},
-    {"name": "HER2+ Breast Cancer", "genes": ["ERBB2", "ERBB3", "EGFR", "PIK3CA", "AKT1", "MTOR", "GRB2", "SHC1", "MAPK1", "CCND1", "PTEN", "ESR1"]},
-    {"name": "BRCA-Deficient Ovarian/Breast", "genes": ["BRCA1", "BRCA2", "RAD51", "ATM", "ATR", "CHEK2", "PALB2", "TP53", "XRCC1", "LIG3", "PARP1", "RAD51C"]},
-    {"name": "BRAF-Mutant Melanoma", "genes": ["BRAF", "NRAS", "MAP2K1", "MAP2K2", "MAPK1", "MAPK3", "RAF1", "EGFR", "MITF", "CCND1", "CDKN2A", "CDK4"]},
-    {"name": "Pulmonary Arterial Hypertension", "genes": ["NOS3", "GUCY1A1", "GUCY1B1", "PRKG1", "EDN1", "EDNRA", "BMPR2", "KCNK3", "ROCK2", "PDE5A", "NOS2", "VEGFA"]},
-    {"name": "Cardiovascular Inflammation", "genes": ["PTGS1", "PTGS2", "TBXAS1", "PTGIS", "ALOX5", "IL1B", "IL6", "TNF", "NFKB1", "PLA2G4A", "LTC4S", "PTGER2"]},
-    {"name": "Type 2 Diabetes", "genes": ["INSR", "IRS1", "IRS2", "PIK3R1", "AKT2", "SLC2A4", "FOXO1", "PPARG", "PRKAA1", "MTOR", "GCK", "HNF4A"]},
-    {"name": "Myelofibrosis / JAK-STAT", "genes": ["JAK1", "JAK2", "STAT1", "STAT3", "STAT5A", "MPL", "CALR", "IL6", "IL6R", "SOCS3", "SH2B3", "TYK2"]}
+    {"name": "Chronic Myeloid Leukemia", "genes": ["BCR", "GRB2", "CRKL", "STAT5A", "STAT5B", "GAB2", "PIK3CA", "MYC", "SRC", "SOS1", "CBL", "ASXL1"]},
+    {"name": "HER2+ Breast Cancer", "genes": ["ERBB3", "PIK3CA", "PIK3R1", "AKT1", "RPS6KB1", "GRB2", "SHC1", "MAPK1", "CCND1", "PTEN", "ESR1", "CDH1"]},
+    {"name": "BRCA-Deficient Ovarian/Breast", "genes": ["BRCA1", "BRCA2", "RAD51", "ATM", "ATR", "CHEK2", "PALB2", "TP53", "XRCC1", "LIG3", "RAD51C", "BRIP1"]},
+    {"name": "BRAF-Mutant Melanoma", "genes": ["NRAS", "MAPK1", "MAPK3", "RAF1", "MITF", "CCND1", "CDKN2A", "CDK4", "NF1", "TERT", "RAC1", "MC1R"]},
+    {"name": "Pulmonary Arterial Hypertension", "genes": ["NOS3", "GUCY1A1", "GUCY1B1", "PRKG1", "EDN1", "EDNRA", "BMPR2", "KCNK3", "ROCK2", "NOS2", "VEGFA", "ACVRL1"]},
+    {"name": "Cardiovascular Inflammation", "genes": ["TBXAS1", "PTGIS", "ALOX5", "IL1B", "IL6", "TNF", "NFKB1", "PLA2G4A", "LTC4S", "PTGER2", "CRP", "ICAM1"]},
+    {"name": "Type 2 Diabetes", "genes": ["INSR", "IRS1", "IRS2", "PIK3R1", "AKT2", "SLC2A4", "FOXO1", "PPARG", "GCK", "HNF4A", "TCF7L2", "KCNJ11"]},
+    {"name": "Myelofibrosis / JAK-STAT", "genes": ["STAT1", "STAT3", "STAT5A", "STAT5B", "MPL", "CALR", "EPOR", "IL6", "IL6R", "SOCS3", "SH2B3", "TYK2"]}
   ],
   "perturbation_panels": [
     {

@@ -7,12 +7,21 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
 
-#define BPATH_BIO_BLOCK_W ((weight_t)1e6)
-#define BPATH_BIO_BLOCK_BUDGET ((weight_t)5e5)
+#ifdef BPATH_WEIGHT_FLOAT
+#define BPATH_BIO_BLOCK_W ((weight_t)1e6f)
+#define BPATH_BIO_BLOCK_BUDGET ((weight_t)5e5f)
+#else
+#define BPATH_BIO_BLOCK_W ((weight_t)1e12)
+#define BPATH_BIO_BLOCK_BUDGET ((weight_t)5e11)
+#endif
+
 #define BPATH_BIO_MAGIC "BPBIO001"
+#define BPATH_BIO_HEADER_BYTES 24u
+#define BPATH_BIO_BC_WAVE_BYTES ((size_t)32u * 1024u * 1024u)
 
 const char *bpath_bio_status_str(bpath_bio_status st) {
   switch (st) {
@@ -23,7 +32,7 @@ const char *bpath_bio_status_str(bpath_bio_status st) {
   case BPATH_BIO_ERR_EMPTY:
     return "empty graph or input set";
   case BPATH_BIO_ERR_BAD_PROB:
-    return "edge probability outside (0, 1]";
+    return "invalid probability or zero-weight edge";
   case BPATH_BIO_ERR_BAD_NODE:
     return "node index out of range";
   case BPATH_BIO_ERR_ALLOC:
@@ -32,6 +41,16 @@ const char *bpath_bio_status_str(bpath_bio_status st) {
     return "underlying bpath engine error";
   case BPATH_BIO_ERR_IO:
     return "file I/O or format error";
+  case BPATH_BIO_ERR_TRUNCATED:
+    return "output buffer too small (truncated)";
+  case BPATH_BIO_ERR_THREAD:
+    return "thread creation failed";
+  case BPATH_BIO_ERR_DUPLICATE:
+    return "duplicate node ID in input set";
+  case BPATH_BIO_ERR_OVERFLOW:
+    return "integer or size overflow";
+  case BPATH_BIO_ERR_BAD_OPT:
+    return "invalid option or non-finite numeric parameter";
   }
   return "unknown status";
 }
@@ -55,6 +74,54 @@ static uint32_t resolve_threads(uint32_t requested, size_t work_items) {
   return t;
 }
 
+// Validate node set: all IDs < n and no duplicates.
+static bpath_bio_status validate_node_set(const node_t *arr, node_t len,
+                                          node_t n) {
+  for (node_t i = 0; i < len; i++) {
+    if (arr[i] >= n)
+      return BPATH_BIO_ERR_BAD_NODE;
+  }
+  if (len > n)
+    return BPATH_BIO_ERR_DUPLICATE;
+  if (len <= 64u) {
+    for (node_t i = 0; i < len; i++) {
+      for (node_t j = i + 1u; j < len; j++) {
+        if (arr[i] == arr[j])
+          return BPATH_BIO_ERR_DUPLICATE;
+      }
+    }
+    return BPATH_BIO_OK;
+  }
+  uint8_t *seen = (uint8_t *)calloc((size_t)n, sizeof(uint8_t));
+  if (!seen)
+    return BPATH_BIO_ERR_ALLOC;
+  bpath_bio_status st = BPATH_BIO_OK;
+  for (node_t i = 0; i < len; i++) {
+    if (seen[arr[i]]) {
+      st = BPATH_BIO_ERR_DUPLICATE;
+      break;
+    }
+    seen[arr[i]] = 1u;
+  }
+  free(seen);
+  return st;
+}
+
+static bpath_bio_status parse_min_confidence(double min_confidence,
+                                             int *has_budget_out,
+                                             double *budget_out) {
+  if (isnan(min_confidence) || min_confidence < 0.0 || min_confidence > 1.0)
+    return BPATH_BIO_ERR_BAD_PROB;
+  if (min_confidence == 0.0) {
+    *has_budget_out = 0;
+    *budget_out = 0.0;
+  } else {
+    *has_budget_out = 1;
+    *budget_out = (min_confidence >= 1.0) ? 0.0 : -log(min_confidence);
+  }
+  return BPATH_BIO_OK;
+}
+
 // Deterministic SplitMix64 PRNG (independent per trial -> thread-invariant).
 static inline uint64_t splitmix64(uint64_t *state) {
   uint64_t z = (*state += 0x9E3779B97F4A7C15ULL);
@@ -72,6 +139,84 @@ static inline uint64_t rand_below64(uint64_t *state, uint64_t bound) {
     if (r >= threshold)
       return r % bound;
   }
+}
+
+// FNV-1a 64-bit hash for symbol table lookup.
+static uint64_t fnv1a_str(const char *s) {
+  uint64_t h = 14695981039346656037ULL;
+  for (const unsigned char *p = (const unsigned char *)s; *p; p++) {
+    h ^= (uint64_t)(*p);
+    h *= 1099511628211ULL;
+  }
+  return h;
+}
+
+static bpath_bio_status build_name_hash_table(bpath_bio_graph *g) {
+  if (!g->names || g->csr.n == 0)
+    return BPATH_BIO_OK;
+  size_t cap = 16u;
+  size_t target = (size_t)g->csr.n;
+  if (target > SIZE_MAX / 4u)
+    return BPATH_BIO_ERR_OVERFLOW;
+  target *= 2u;
+  while (cap < target) {
+    if (cap > SIZE_MAX / 2u)
+      return BPATH_BIO_ERR_OVERFLOW;
+    cap <<= 1;
+  }
+  if (cap > SIZE_MAX / sizeof(node_t))
+    return BPATH_BIO_ERR_OVERFLOW;
+
+  node_t *ht = (node_t *)malloc(sizeof(node_t) * cap);
+  if (!ht)
+    return BPATH_BIO_ERR_ALLOC;
+  for (size_t i = 0; i < cap; i++)
+    ht[i] = NODE_MAX;
+
+  size_t mask = cap - 1u;
+  for (node_t i = 0; i < g->csr.n; i++) {
+    if (!g->names[i])
+      continue;
+    size_t slot = (size_t)(fnv1a_str(g->names[i]) & (uint64_t)mask);
+    while (ht[slot] != NODE_MAX) {
+      if (strcmp(g->names[ht[slot]], g->names[i]) == 0)
+        break; // keep first ID for duplicate symbol names
+      slot = (slot + 1u) & mask;
+    }
+    if (ht[slot] == NODE_MAX)
+      ht[slot] = i;
+  }
+
+  g->name_ht = ht;
+  g->name_ht_mask = mask;
+  return BPATH_BIO_OK;
+}
+
+// ---------------------------------------------------------------------------
+// Portable little-endian decoding helpers
+// ---------------------------------------------------------------------------
+
+static inline uint16_t decode_u16_le(const uint8_t *p) {
+  return (uint16_t)((uint16_t)p[0] | ((uint16_t)p[1] << 8));
+}
+
+static inline uint32_t decode_u32_le(const uint8_t *p) {
+  return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) |
+         ((uint32_t)p[3] << 24);
+}
+
+static inline uint64_t decode_u64_le(const uint8_t *p) {
+  return (uint64_t)p[0] | ((uint64_t)p[1] << 8) | ((uint64_t)p[2] << 16) |
+         ((uint64_t)p[3] << 24) | ((uint64_t)p[4] << 32) |
+         ((uint64_t)p[5] << 40) | ((uint64_t)p[6] << 48) |
+         ((uint64_t)p[7] << 56);
+}
+
+static inline double decode_f64_le(const uint8_t *p) {
+  uint64_t bits = decode_u64_le(p);
+  double val = 0.0;
+  memcpy(&val, &bits, sizeof(val));
+  return val;
 }
 
 // ---------------------------------------------------------------------------
@@ -172,38 +317,47 @@ bpath_bio_status bpath_bio_graph_build(node_t n, const node_t *u,
     return BPATH_BIO_ERR_EMPTY;
   if (num_edges > 0 && (!u || !v || !prob))
     return BPATH_BIO_ERR_NULL_ARG;
+  size_t n_sz = (size_t)n;
+  size_t max_n = SIZE_MAX / sizeof(node_t) - 1u;
+  if (n_sz >= max_n)
+    return BPATH_BIO_ERR_OVERFLOW;
 
+  if (undirected && num_edges > SIZE_MAX / 2u)
+    return BPATH_BIO_ERR_OVERFLOW;
   size_t raw_cap = undirected ? (num_edges * 2u) : num_edges;
+  if (raw_cap > SIZE_MAX / sizeof(raw_arc))
+    return BPATH_BIO_ERR_OVERFLOW;
+
   raw_arc *arcs = NULL;
   size_t raw_len = 0;
-  if (raw_cap > 0) {
+  if (num_edges > 0) {
     arcs = (raw_arc *)malloc(sizeof(raw_arc) * raw_cap);
     if (!arcs)
       return BPATH_BIO_ERR_ALLOC;
-  }
 
-  for (size_t i = 0; i < num_edges; i++) {
-    if (u[i] >= n || v[i] >= n) {
-      free(arcs);
-      return BPATH_BIO_ERR_BAD_NODE;
-    }
-    double p = prob[i];
-    if (isnan(p) || p <= 0.0 || p > 1.0) {
-      free(arcs);
-      return BPATH_BIO_ERR_BAD_PROB;
-    }
-    if (u[i] == v[i])
-      continue; // ignore self-loops
-    weight_t w = (p >= 1.0) ? (weight_t)0.0 : (weight_t)(-log(p));
-    arcs[raw_len].u = u[i];
-    arcs[raw_len].v = v[i];
-    arcs[raw_len].w = w;
-    raw_len++;
-    if (undirected) {
-      arcs[raw_len].u = v[i];
-      arcs[raw_len].v = u[i];
+    for (size_t i = 0; i < num_edges; i++) {
+      if (u[i] >= n || v[i] >= n) {
+        free(arcs);
+        return BPATH_BIO_ERR_BAD_NODE;
+      }
+      double p = prob[i];
+      if (isnan(p) || p <= 0.0 || p > 1.0) {
+        free(arcs);
+        return BPATH_BIO_ERR_BAD_PROB;
+      }
+      if (u[i] == v[i])
+        continue; // ignore self-loops
+      weight_t w = (p >= 1.0) ? (weight_t)0.0 : (weight_t)(-log(p));
+      arcs[raw_len].u = u[i];
+      arcs[raw_len].v = v[i];
       arcs[raw_len].w = w;
       raw_len++;
+      if (undirected) {
+        arcs[raw_len].u = v[i];
+        arcs[raw_len].v = u[i];
+        arcs[raw_len].w = w;
+        raw_len++;
+      }
     }
   }
 
@@ -219,17 +373,25 @@ bpath_bio_status bpath_bio_graph_build(node_t n, const node_t *u,
     arcs[uniq++] = arcs[i];
   }
 
+  if (uniq > (size_t)NODE_MAX || uniq > SIZE_MAX / sizeof(Edge)) {
+    free(arcs);
+    return BPATH_BIO_ERR_OVERFLOW;
+  }
+
+  out->is_undirected = undirected ? 1u : 0u;
   out->csr.n = n;
   out->csr.m = (node_t)uniq;
   out->csr.offset = (node_t *)calloc((size_t)n + 1u, sizeof(node_t));
-  out->csr.edges =
-      (Edge *)malloc(sizeof(Edge) * (uniq > 0 ? uniq : 1u));
+  out->csr.edges = (Edge *)malloc(sizeof(Edge) * (uniq > 0 ? uniq : 1u));
   out->rev_offset = (node_t *)calloc((size_t)n + 1u, sizeof(node_t));
-  out->rev_edge_idx =
-      (node_t *)malloc(sizeof(node_t) * (uniq > 0 ? uniq : 1u));
+  out->rev_edge_idx = (node_t *)malloc(sizeof(node_t) * (uniq > 0 ? uniq : 1u));
   out->degree = (uint32_t *)calloc((size_t)n, sizeof(uint32_t));
+  if (!undirected) {
+    out->rev_csr.edges = (Edge *)malloc(sizeof(Edge) * (uniq > 0 ? uniq : 1u));
+  }
   if (!out->csr.offset || !out->csr.edges || !out->rev_offset ||
-      !out->rev_edge_idx || !out->degree) {
+      !out->rev_edge_idx || !out->degree ||
+      (!undirected && !out->rev_csr.edges)) {
     free(arcs);
     bpath_bio_graph_free(out);
     return BPATH_BIO_ERR_ALLOC;
@@ -254,14 +416,29 @@ bpath_bio_status bpath_bio_graph_build(node_t n, const node_t *u,
   memcpy(rev_cur, out->rev_offset, sizeof(node_t) * ((size_t)n + 1u));
 
   double sum_w = 0.0;
+  uint8_t has_zero = 0u;
   for (size_t i = 0; i < uniq; i++) {
     out->csr.edges[i].v = arcs[i].v;
     out->csr.edges[i].w = arcs[i].w;
+    if (arcs[i].w <= (weight_t)0.0)
+      has_zero = 1u;
     sum_w += (double)arcs[i].w;
     node_t dst = arcs[i].v;
-    out->rev_edge_idx[rev_cur[dst]++] = (node_t)i;
+    node_t rpos = rev_cur[dst]++;
+    out->rev_edge_idx[rpos] = (node_t)i;
+    if (!undirected) {
+      out->rev_csr.edges[rpos].v = arcs[i].u;
+      out->rev_csr.edges[rpos].w = arcs[i].w;
+    }
   }
+  out->has_zero_weight = has_zero;
   out->csr.mean_weight = (uniq > 0) ? (weight_t)(sum_w / (double)uniq) : 0.0;
+  if (!undirected) {
+    out->rev_csr.n = n;
+    out->rev_csr.m = (node_t)uniq;
+    out->rev_csr.offset = out->rev_offset;
+    out->rev_csr.mean_weight = out->csr.mean_weight;
+  }
   free(rev_cur);
   free(arcs);
 
@@ -270,6 +447,146 @@ bpath_bio_status bpath_bio_graph_build(node_t n, const node_t *u,
     bpath_bio_graph_free(out);
     return st;
   }
+  return BPATH_BIO_OK;
+}
+
+bpath_bio_status bpath_bio_graph_load_mem(const uint8_t *data, size_t size,
+                                          bpath_bio_graph *out) {
+  if (!data || !out)
+    return BPATH_BIO_ERR_NULL_ARG;
+  memset(out, 0, sizeof(*out));
+  if (size < BPATH_BIO_HEADER_BYTES)
+    return BPATH_BIO_ERR_IO;
+  if (memcmp(data, BPATH_BIO_MAGIC, 8) != 0)
+    return BPATH_BIO_ERR_IO;
+
+  uint32_t n32 = decode_u32_le(data + 8);
+  uint64_t m64 = decode_u64_le(data + 12);
+  uint32_t flags = decode_u32_le(data + 20);
+  if ((flags & ~3u) != 0u)
+    return BPATH_BIO_ERR_IO;
+  if (n32 == 0)
+    return BPATH_BIO_ERR_EMPTY;
+
+  size_t rem = size - BPATH_BIO_HEADER_BYTES;
+  if (m64 > (uint64_t)(rem / 16u))
+    return BPATH_BIO_ERR_IO;
+  // Prevent OOM bombs from tiny nameless headers claiming billions of isolated
+  // vertices (named graphs already require >= 2 bytes per vertex below).
+  if ((flags & 1u) == 0u && (uint64_t)n32 > (m64 * 2u) + 65536u)
+    return BPATH_BIO_ERR_IO;
+  size_t m = (size_t)m64;
+  if (m > SIZE_MAX / sizeof(double) || m > SIZE_MAX / sizeof(node_t))
+    return BPATH_BIO_ERR_OVERFLOW;
+
+  int undirected = (flags & 2u) ? 1 : 0;
+  if (undirected && m > SIZE_MAX / 2u)
+    return BPATH_BIO_ERR_OVERFLOW;
+
+  size_t pos = BPATH_BIO_HEADER_BYTES;
+  node_t *un = NULL;
+  node_t *vn = NULL;
+  double *probs = NULL;
+  if (m > 0) {
+    un = (node_t *)malloc(sizeof(node_t) * m);
+    vn = (node_t *)malloc(sizeof(node_t) * m);
+    probs = (double *)malloc(sizeof(double) * m);
+    if (!un || !vn || !probs) {
+      free(un);
+      free(vn);
+      free(probs);
+      return BPATH_BIO_ERR_ALLOC;
+    }
+    const uint8_t *pu = data + pos;
+    const uint8_t *pv = pu + (m * 4u);
+    const uint8_t *pp = pv + (m * 4u);
+    for (size_t i = 0; i < m; i++) {
+      un[i] = (node_t)decode_u32_le(pu + i * 4u);
+      vn[i] = (node_t)decode_u32_le(pv + i * 4u);
+      probs[i] = decode_f64_le(pp + i * 8u);
+    }
+    pos += m * 16u;
+  }
+
+  // Validate names section bounds before building CSR when flags & 1 is set.
+  if (flags & 1u) {
+    size_t scan = pos;
+    if ((uint64_t)(size - scan) < (uint64_t)n32 * 2u) {
+      free(un);
+      free(vn);
+      free(probs);
+      return BPATH_BIO_ERR_IO;
+    }
+    for (uint32_t i = 0; i < n32; i++) {
+      if (size - scan < 2u) {
+        free(un);
+        free(vn);
+        free(probs);
+        return BPATH_BIO_ERR_IO;
+      }
+      uint16_t slen = decode_u16_le(data + scan);
+      scan += 2u;
+      if (size - scan < (size_t)slen) {
+        free(un);
+        free(vn);
+        free(probs);
+        return BPATH_BIO_ERR_IO;
+      }
+      if (slen > 0 && memchr(data + scan, '\0', slen) != NULL) {
+        free(un);
+        free(vn);
+        free(probs);
+        return BPATH_BIO_ERR_IO;
+      }
+      scan += (size_t)slen;
+    }
+    if (scan != size) {
+      free(un);
+      free(vn);
+      free(probs);
+      return BPATH_BIO_ERR_IO;
+    }
+  } else if (pos != size) {
+    free(un);
+    free(vn);
+    free(probs);
+    return BPATH_BIO_ERR_IO;
+  }
+
+  bpath_bio_status st =
+      bpath_bio_graph_build((node_t)n32, un, vn, probs, m, undirected, out);
+  free(un);
+  free(vn);
+  free(probs);
+  if (st != BPATH_BIO_OK)
+    return st;
+
+  if (flags & 1u) {
+    out->names = (char **)calloc((size_t)n32, sizeof(char *));
+    if (!out->names) {
+      bpath_bio_graph_free(out);
+      return BPATH_BIO_ERR_ALLOC;
+    }
+    for (uint32_t i = 0; i < n32; i++) {
+      uint16_t slen = decode_u16_le(data + pos);
+      pos += 2u;
+      out->names[i] = (char *)malloc((size_t)slen + 1u);
+      if (!out->names[i]) {
+        bpath_bio_graph_free(out);
+        return BPATH_BIO_ERR_ALLOC;
+      }
+      if (slen > 0)
+        memcpy(out->names[i], data + pos, slen);
+      out->names[i][slen] = '\0';
+      pos += (size_t)slen;
+    }
+    st = build_name_hash_table(out);
+    if (st != BPATH_BIO_OK) {
+      bpath_bio_graph_free(out);
+      return st;
+    }
+  }
+
   return BPATH_BIO_OK;
 }
 
@@ -282,111 +599,49 @@ bpath_bio_status bpath_bio_graph_load_bin(const char *path,
   if (!f)
     return BPATH_BIO_ERR_IO;
 
-  char magic[8];
-  uint32_t n32 = 0, flags = 0;
-  uint64_t m64 = 0;
-  if (fread(magic, 1, 8, f) != 8 || memcmp(magic, BPATH_BIO_MAGIC, 8) != 0 ||
-      fread(&n32, sizeof(uint32_t), 1, f) != 1 ||
-      fread(&m64, sizeof(uint64_t), 1, f) != 1 ||
-      fread(&flags, sizeof(uint32_t), 1, f) != 1) {
+  struct stat fst;
+  if (fstat(fileno(f), &fst) != 0 || !S_ISREG(fst.st_mode) ||
+      fst.st_size < (off_t)BPATH_BIO_HEADER_BYTES) {
     fclose(f);
     return BPATH_BIO_ERR_IO;
   }
-
-  uint32_t *u32 = NULL;
-  uint32_t *v32 = NULL;
-  double *probs = NULL;
-  if (m64 > 0) {
-    u32 = (uint32_t *)malloc(sizeof(uint32_t) * (size_t)m64);
-    v32 = (uint32_t *)malloc(sizeof(uint32_t) * (size_t)m64);
-    probs = (double *)malloc(sizeof(double) * (size_t)m64);
-    if (!u32 || !v32 || !probs) {
-      free(u32);
-      free(v32);
-      free(probs);
-      fclose(f);
-      return BPATH_BIO_ERR_ALLOC;
-    }
-    if (fread(u32, sizeof(uint32_t), (size_t)m64, f) != (size_t)m64 ||
-        fread(v32, sizeof(uint32_t), (size_t)m64, f) != (size_t)m64 ||
-        fread(probs, sizeof(double), (size_t)m64, f) != (size_t)m64) {
-      free(u32);
-      free(v32);
-      free(probs);
-      fclose(f);
-      return BPATH_BIO_ERR_IO;
-    }
-  }
-
-  node_t *un = NULL;
-  node_t *vn = NULL;
-  if (m64 > 0) {
-    un = (node_t *)malloc(sizeof(node_t) * (size_t)m64);
-    vn = (node_t *)malloc(sizeof(node_t) * (size_t)m64);
-    if (!un || !vn) {
-      free(u32);
-      free(v32);
-      free(probs);
-      free(un);
-      free(vn);
-      fclose(f);
-      return BPATH_BIO_ERR_ALLOC;
-    }
-    for (uint64_t i = 0; i < m64; i++) {
-      un[i] = (node_t)u32[i];
-      vn[i] = (node_t)v32[i];
-    }
-  }
-  free(u32);
-  free(v32);
-
-  int undirected = (flags & 2u) ? 1 : 0;
-  bpath_bio_status st = bpath_bio_graph_build((node_t)n32, un, vn, probs,
-                                              (size_t)m64, undirected, out);
-  free(un);
-  free(vn);
-  free(probs);
-  if (st != BPATH_BIO_OK) {
+  uint64_t fsz64 = (uint64_t)fst.st_size;
+  uint64_t max_sz64 = (uint64_t)SIZE_MAX;
+  if (fsz64 > max_sz64) {
     fclose(f);
-    return st;
+    return BPATH_BIO_ERR_OVERFLOW;
   }
-
-  if (flags & 1u) {
-    out->names = (char **)calloc((size_t)n32, sizeof(char *));
-    if (!out->names) {
-      fclose(f);
-      bpath_bio_graph_free(out);
-      return BPATH_BIO_ERR_ALLOC;
-    }
-    for (uint32_t i = 0; i < n32; i++) {
-      uint16_t slen = 0;
-      if (fread(&slen, sizeof(uint16_t), 1, f) != 1) {
-        fclose(f);
-        bpath_bio_graph_free(out);
-        return BPATH_BIO_ERR_IO;
-      }
-      out->names[i] = (char *)malloc((size_t)slen + 1u);
-      if (!out->names[i]) {
-        fclose(f);
-        bpath_bio_graph_free(out);
-        return BPATH_BIO_ERR_ALLOC;
-      }
-      if (slen > 0 && fread(out->names[i], 1, slen, f) != slen) {
-        fclose(f);
-        bpath_bio_graph_free(out);
-        return BPATH_BIO_ERR_IO;
-      }
-      out->names[i][slen] = '\0';
-    }
+  size_t fsz = (size_t)fsz64;
+  uint8_t *buf = (uint8_t *)malloc(fsz);
+  if (!buf) {
+    fclose(f);
+    return BPATH_BIO_ERR_ALLOC;
   }
-
+  size_t nread = fread(buf, 1, fsz, f);
   fclose(f);
-  return BPATH_BIO_OK;
+  if (nread != fsz) {
+    free(buf);
+    return BPATH_BIO_ERR_IO;
+  }
+
+  bpath_bio_status st = bpath_bio_graph_load_mem(buf, fsz, out);
+  free(buf);
+  return st;
 }
 
 node_t bpath_bio_find_node(const bpath_bio_graph *g, const char *symbol) {
   if (!g || !g->names || !symbol)
     return NODE_MAX;
+  if (g->name_ht && g->name_ht_mask > 0) {
+    size_t slot = (size_t)(fnv1a_str(symbol) & (uint64_t)g->name_ht_mask);
+    while (g->name_ht[slot] != NODE_MAX) {
+      node_t id = g->name_ht[slot];
+      if (g->names[id] && strcmp(g->names[id], symbol) == 0)
+        return id;
+      slot = (slot + 1u) & g->name_ht_mask;
+    }
+    return NODE_MAX;
+  }
   for (node_t i = 0; i < g->csr.n; i++) {
     if (g->names[i] && strcmp(g->names[i], symbol) == 0)
       return i;
@@ -399,16 +654,19 @@ void bpath_bio_graph_free(bpath_bio_graph *g) {
     return;
   free(g->csr.offset);
   free(g->csr.edges);
+  // rev_csr.offset aliases rev_offset when directed; only free rev_csr.edges.
+  free(g->rev_csr.edges);
   free(g->rev_offset);
   free(g->rev_edge_idx);
   free(g->degree);
   free(g->bin_of);
   free(g->bin_offset);
   free(g->bin_nodes);
+  free(g->name_ht);
   if (g->names) {
     for (node_t i = 0; i < g->csr.n; i++)
       free(g->names[i]);
-    free(g->names);
+    free((void *)g->names);
   }
   memset(g, 0, sizeof(*g));
 }
@@ -417,10 +675,12 @@ void bpath_bio_graph_free(bpath_bio_graph *g) {
 // Internal helpers: degree-matched sampling & single proximity evaluation
 // ---------------------------------------------------------------------------
 
-static void sample_degree_matched(const bpath_bio_graph *g,
-                                  const node_t *orig_set, node_t len,
-                                  uint64_t *rng, uint8_t *used,
-                                  node_t *out_set) {
+static int sample_degree_matched(const bpath_bio_graph *g,
+                                 const node_t *orig_set, node_t len,
+                                 uint64_t *rng, uint8_t *used,
+                                 node_t *out_set) {
+  if (len > g->csr.n)
+    return 0;
   for (node_t i = 0; i < len; i++) {
     uint32_t b = g->bin_of[orig_set[i]];
     node_t lo = g->bin_offset[b];
@@ -437,7 +697,7 @@ static void sample_degree_matched(const bpath_bio_graph *g,
       }
     }
     if (pick == NODE_MAX) {
-      // Deterministic linear scan inside bin, then neighbor bins if saturated
+      // Deterministic linear scan inside bin, then graph fallback if saturated
       for (node_t j = 0; j < sz; j++) {
         node_t cand = g->bin_nodes[lo + j];
         if (!used[cand]) {
@@ -454,40 +714,92 @@ static void sample_degree_matched(const bpath_bio_graph *g,
         }
       }
     }
+    if (pick == NODE_MAX) {
+      for (node_t k = 0; k < i; k++)
+        used[out_set[k]] = 0u;
+      return 0;
+    }
     used[pick] = 1u;
     out_set[i] = pick;
   }
   for (node_t i = 0; i < len; i++)
     used[out_set[i]] = 0u;
+  return 1;
 }
 
 static bpath_bio_status eval_proximity_once(
-    bpath_workspace *ws, const CSRGraph *csr, const node_t *targets,
+    bpath_workspace *ws, const bpath_bio_graph *g, const node_t *targets,
     const weight_t *target_potentials, node_t len_targets,
-    const node_t *disease, node_t len_disease, double budget,
-    double unreached_penalty, uint32_t flags, weight_t *d_buf,
-    node_t *root_buf, double *dc_out, node_t *reached_out) {
+    const node_t *disease, node_t len_disease, int has_budget, double budget,
+    double unreached_penalty, uint32_t flags, bpath_bio_proximity_mode mode,
+    weight_t *d_buf, node_t *root_buf, double *dc_out, node_t *reached_out,
+    weight_t *closest_dist_out, node_t *closest_match_out) {
   bpath_opts bopts = bpath_opts_default();
-  bopts.budget = (budget > 0.0 && budget < (double)BPATH_UNBOUNDED)
-                     ? (weight_t)budget
-                     : BPATH_UNBOUNDED;
+  bopts.budget = has_budget ? (weight_t)budget : BPATH_UNBOUNDED;
   bopts.flags = flags;
 
+  if (mode == BPATH_BIO_DC_GUNEY) {
+    // Exact Guney et al. (2016): seed from D on G (if undirected) or G^R (if
+    // directed) so d_buf[t] = min_{s in D} d_G(t, s) in a single call.
+    const CSRGraph *solve_csr = g->is_undirected ? &g->csr : &g->rev_csr;
+    bpath_status st = bpath_solve_ws(ws, solve_csr, disease, NULL, len_disease,
+                                     &bopts, d_buf, NULL, root_buf, NULL);
+    if (st != BPATH_OK)
+      return BPATH_BIO_ERR_ENGINE;
+
+    double sum = 0.0;
+    node_t reached = 0;
+    for (node_t i = 0; i < len_targets; i++) {
+      node_t t = targets[i];
+      weight_t dv = d_buf[t];
+      if (dv < WEIGHT_MAX && (!has_budget || dv <= bopts.budget)) {
+        weight_t pot = target_potentials ? target_potentials[i] : (weight_t)0.0;
+        weight_t eff = dv + pot;
+        sum += (double)eff;
+        reached++;
+        if (closest_dist_out)
+          closest_dist_out[i] = eff;
+        if (closest_match_out && root_buf)
+          closest_match_out[i] = root_buf[t];
+      } else {
+        sum += unreached_penalty;
+        if (closest_dist_out)
+          closest_dist_out[i] = WEIGHT_MAX;
+        if (closest_match_out)
+          closest_match_out[i] = NODE_MAX;
+      }
+    }
+    *dc_out = sum / (double)len_targets;
+    if (reached_out)
+      *reached_out = reached;
+    return BPATH_BIO_OK;
+  }
+
+  // Disease-centric mode: seed from T with optional signed potentials d0(t).
   bpath_status st =
-      bpath_solve_ws(ws, csr, targets, target_potentials, len_targets, &bopts,
-                     d_buf, NULL, root_buf, NULL);
+      bpath_solve_ws(ws, &g->csr, targets, target_potentials, len_targets,
+                     &bopts, d_buf, NULL, root_buf, NULL);
   if (st != BPATH_OK)
     return BPATH_BIO_ERR_ENGINE;
 
   double sum = 0.0;
   node_t reached = 0;
   for (node_t i = 0; i < len_disease; i++) {
-    weight_t dv = d_buf[disease[i]];
-    if (dv < WEIGHT_MAX && (bopts.budget == BPATH_UNBOUNDED || dv <= bopts.budget)) {
+    node_t s = disease[i];
+    weight_t dv = d_buf[s];
+    if (dv < WEIGHT_MAX && (!has_budget || dv <= bopts.budget)) {
       sum += (double)dv;
       reached++;
+      if (closest_dist_out)
+        closest_dist_out[i] = dv;
+      if (closest_match_out && root_buf)
+        closest_match_out[i] = root_buf[s];
     } else {
       sum += unreached_penalty;
+      if (closest_dist_out)
+        closest_dist_out[i] = WEIGHT_MAX;
+      if (closest_match_out)
+        closest_match_out[i] = NODE_MAX;
     }
   }
   *dc_out = sum / (double)len_disease;
@@ -507,9 +819,11 @@ typedef struct {
   node_t len_targets;
   const node_t *disease;
   node_t len_disease;
+  int has_budget;
   double budget;
   double unreached_penalty;
   uint32_t flags;
+  bpath_bio_proximity_mode mode;
   uint64_t seed;
   uint32_t start_perm;
   uint32_t end_perm;
@@ -538,13 +852,18 @@ static void *prox_worker(void *arg) {
   c->status = BPATH_BIO_OK;
   for (uint32_t r = c->start_perm; r < c->end_perm; r++) {
     uint64_t rng = c->seed ^ ((uint64_t)(r + 1u) * 0x9E3779B97F4A7C15ULL);
-    sample_degree_matched(c->g, c->targets, c->len_targets, &rng, used, rand_t);
-    sample_degree_matched(c->g, c->disease, c->len_disease, &rng, used, rand_d);
+    if (!sample_degree_matched(c->g, c->targets, c->len_targets, &rng, used,
+                               rand_t) ||
+        !sample_degree_matched(c->g, c->disease, c->len_disease, &rng, used,
+                               rand_d)) {
+      c->status = BPATH_BIO_ERR_BAD_NODE;
+      break;
+    }
     double dc = 0.0;
     bpath_bio_status st = eval_proximity_once(
-        ws, &c->g->csr, rand_t, c->target_potentials, c->len_targets, rand_d,
-        c->len_disease, c->budget, c->unreached_penalty, c->flags, d_buf, NULL,
-        &dc, NULL);
+        ws, c->g, rand_t, c->target_potentials, c->len_targets, rand_d,
+        c->len_disease, c->has_budget, c->budget, c->unreached_penalty,
+        c->flags, c->mode, d_buf, NULL, &dc, NULL, NULL, NULL);
     if (st != BPATH_BIO_OK) {
       c->status = st;
       break;
@@ -566,39 +885,54 @@ bpath_bio_status bpath_bio_proximity(
     const node_t *disease, node_t len_disease,
     const bpath_bio_proximity_opts *opts_in,
     bpath_bio_proximity_result *res_out, weight_t *closest_dist_out,
-    node_t *closest_target_out) {
+    node_t *closest_match_out) {
   if (!g || !targets || !disease || !res_out)
     return BPATH_BIO_ERR_NULL_ARG;
   if (g->csr.n == 0 || len_targets == 0 || len_disease == 0)
     return BPATH_BIO_ERR_EMPTY;
-  for (node_t i = 0; i < len_targets; i++)
-    if (targets[i] >= g->csr.n)
-      return BPATH_BIO_ERR_BAD_NODE;
-  for (node_t i = 0; i < len_disease; i++)
-    if (disease[i] >= g->csr.n)
-      return BPATH_BIO_ERR_BAD_NODE;
+
+  bpath_bio_status st = validate_node_set(targets, len_targets, g->csr.n);
+  if (st != BPATH_BIO_OK)
+    return st;
+  st = validate_node_set(disease, len_disease, g->csr.n);
+  if (st != BPATH_BIO_OK)
+    return st;
+
+  if (target_potentials) {
+    for (node_t i = 0; i < len_targets; i++) {
+      if (!isfinite((double)target_potentials[i]))
+        return BPATH_BIO_ERR_BAD_OPT;
+    }
+  }
 
   bpath_bio_proximity_opts opts =
       opts_in ? *opts_in : bpath_bio_proximity_opts_default();
+  if (opts.mode != BPATH_BIO_DC_GUNEY &&
+      opts.mode != BPATH_BIO_DC_DISEASE_CENTRIC)
+    return BPATH_BIO_ERR_BAD_OPT;
+  if (!isfinite(opts.unreached_penalty))
+    return BPATH_BIO_ERR_BAD_OPT;
+
+  int has_budget = 0;
   double budget = 0.0;
-  if (opts.min_confidence > 0.0) {
-    if (opts.min_confidence > 1.0)
-      return BPATH_BIO_ERR_BAD_PROB;
-    budget = -log(opts.min_confidence);
-  }
+  st = parse_min_confidence(opts.min_confidence, &has_budget, &budget);
+  if (st != BPATH_BIO_OK)
+    return st;
 
   double t0 = now_ms();
   memset(res_out, 0, sizeof(*res_out));
-  res_out->total_disease = len_disease;
+  node_t total_items =
+      (opts.mode == BPATH_BIO_DC_GUNEY) ? len_targets : len_disease;
+  res_out->total_count = total_items;
+  res_out->total_disease = total_items;
 
   // 1. Observed exact proximity (single multi-source bpath_solve_ws call)
   bpath_workspace *ws = bpath_workspace_create();
   weight_t *d_buf = (weight_t *)malloc(sizeof(weight_t) * (size_t)g->csr.n);
   node_t *root_buf =
-      closest_target_out
-          ? (node_t *)malloc(sizeof(node_t) * (size_t)g->csr.n)
-          : NULL;
-  if (!ws || !d_buf || (closest_target_out && !root_buf)) {
+      closest_match_out ? (node_t *)malloc(sizeof(node_t) * (size_t)g->csr.n)
+                        : NULL;
+  if (!ws || !d_buf || (closest_match_out && !root_buf)) {
     free(d_buf);
     free(root_buf);
     if (ws)
@@ -606,18 +940,13 @@ bpath_bio_status bpath_bio_proximity(
     return BPATH_BIO_ERR_ALLOC;
   }
 
-  bpath_bio_status st = eval_proximity_once(
-      ws, &g->csr, targets, target_potentials, len_targets, disease,
-      len_disease, budget, opts.unreached_penalty, opts.bpath_flags, d_buf,
-      root_buf, &res_out->d_c, &res_out->reached_disease);
-  if (st == BPATH_BIO_OK) {
-    for (node_t i = 0; i < len_disease; i++) {
-      if (closest_dist_out)
-        closest_dist_out[i] = d_buf[disease[i]];
-      if (closest_target_out)
-        closest_target_out[i] = root_buf[disease[i]];
-    }
-  }
+  st = eval_proximity_once(ws, g, targets, target_potentials, len_targets,
+                           disease, len_disease, has_budget, budget,
+                           opts.unreached_penalty, opts.bpath_flags, opts.mode,
+                           d_buf, root_buf, &res_out->d_c,
+                           &res_out->reached_count, closest_dist_out,
+                           closest_match_out);
+  res_out->reached_disease = res_out->reached_count;
   free(d_buf);
   free(root_buf);
   bpath_workspace_destroy(ws);
@@ -652,21 +981,36 @@ bpath_bio_status bpath_bio_proximity(
       ctxs[t].len_targets = len_targets;
       ctxs[t].disease = disease;
       ctxs[t].len_disease = len_disease;
+      ctxs[t].has_budget = has_budget;
       ctxs[t].budget = budget;
       ctxs[t].unreached_penalty = opts.unreached_penalty;
       ctxs[t].flags = opts.bpath_flags;
+      ctxs[t].mode = opts.mode;
       ctxs[t].seed = opts.seed;
       ctxs[t].start_perm = cur;
       ctxs[t].end_perm = cur + len;
       ctxs[t].null_vals = null_vals;
       ctxs[t].status = BPATH_BIO_OK;
       cur += len;
-      pthread_create(&threads[t], NULL, prox_worker, &ctxs[t]);
     }
-    for (uint32_t t = 0; t < nt; t++) {
-      pthread_join(threads[t], NULL);
-      if (ctxs[t].status != BPATH_BIO_OK && st == BPATH_BIO_OK)
-        st = ctxs[t].status;
+
+    if (nt == 1u) {
+      prox_worker(&ctxs[0]);
+      st = ctxs[0].status;
+    } else {
+      uint32_t created = 0;
+      for (uint32_t t = 0; t < nt; t++) {
+        if (pthread_create(&threads[t], NULL, prox_worker, &ctxs[t]) != 0) {
+          st = BPATH_BIO_ERR_THREAD;
+          break;
+        }
+        created++;
+      }
+      for (uint32_t t = 0; t < created; t++) {
+        pthread_join(threads[t], NULL);
+        if (ctxs[t].status != BPATH_BIO_OK && st == BPATH_BIO_OK)
+          st = ctxs[t].status;
+      }
     }
     free(threads);
     free(ctxs);
@@ -722,6 +1066,8 @@ typedef struct {
 static int undo_push(edge_undo *u, node_t idx, weight_t w) {
   if (u->len == u->cap) {
     size_t nc = (u->cap == 0) ? 256u : (u->cap * 2u);
+    if (nc < u->cap || nc > SIZE_MAX / sizeof(saved_edge))
+      return 0;
     saved_edge *p = (saved_edge *)realloc(u->items, sizeof(saved_edge) * nc);
     if (!p)
       return 0;
@@ -773,9 +1119,9 @@ static bpath_bio_status eval_knockout_set(
     bpath_workspace *ws, const bpath_bio_graph *g, CSRGraph *local_csr,
     edge_undo *undo, const node_t *sources, node_t len_sources,
     const node_t *effectors, node_t len_effectors, const node_t *ko,
-    node_t len_ko, double conf_budget, double unreached_penalty,
-    node_t *active_src, weight_t *d_buf, node_t *pr_buf, double *mean_dist_out,
-    node_t *reached_out) {
+    node_t len_ko, int has_conf_budget, double conf_budget,
+    double unreached_penalty, node_t *active_src, weight_t *d_buf,
+    node_t *pr_buf, double *mean_dist_out, node_t *reached_out) {
   for (node_t k = 0; k < len_ko; k++) {
     if (!block_vertex_edges(g, local_csr->edges, ko[k], undo)) {
       restore_edges(local_csr->edges, undo);
@@ -801,7 +1147,7 @@ static bpath_bio_status eval_knockout_set(
   } else {
     bpath_opts bopts = bpath_opts_default();
     weight_t eff_budget = BPATH_BIO_BLOCK_BUDGET;
-    if (conf_budget > 0.0 && conf_budget < (double)eff_budget)
+    if (has_conf_budget && conf_budget < (double)eff_budget)
       eff_budget = (weight_t)conf_budget;
     bopts.budget = eff_budget;
     // BPATH_FORCE_RADIX16 handles arbitrary dynamic edge penalties in O(1)
@@ -842,6 +1188,7 @@ typedef struct {
   const node_t *effectors;
   node_t len_effectors;
   const node_t *candidates;
+  int has_conf_budget;
   double conf_budget;
   double unreached_penalty;
   double base_dist;
@@ -856,7 +1203,7 @@ static void *ko_worker(void *arg) {
   ko_worker_ctx *c = (ko_worker_ctx *)arg;
   bpath_workspace *ws = bpath_workspace_create();
   size_t m_cnt = (c->g->csr.m > 0) ? (size_t)c->g->csr.m : 1u;
-  Edge *local_edges = (Edge *)malloc(sizeof(Edge) * m_cnt);
+  Edge *local_edges = (Edge *)calloc(m_cnt, sizeof(Edge));
   weight_t *d_buf = (weight_t *)malloc(sizeof(weight_t) * (size_t)c->g->csr.n);
   node_t *act_src = (node_t *)malloc(sizeof(node_t) * (size_t)c->len_sources);
   edge_undo undo = {NULL, 0, 0};
@@ -882,8 +1229,8 @@ static void *ko_worker(void *arg) {
     node_t kr = 0;
     bpath_bio_status st = eval_knockout_set(
         ws, c->g, &local_csr, &undo, c->sources, c->len_sources, c->effectors,
-        c->len_effectors, &ko_node, 1u, c->conf_budget, c->unreached_penalty,
-        act_src, d_buf, NULL, &kd, &kr);
+        c->len_effectors, &ko_node, 1u, c->has_conf_budget, c->conf_budget,
+        c->unreached_penalty, act_src, d_buf, NULL, &kd, &kr);
     if (st != BPATH_BIO_OK) {
       c->status = st;
       break;
@@ -915,22 +1262,24 @@ bpath_bio_status bpath_bio_screen_knockouts(
     return BPATH_BIO_ERR_NULL_ARG;
   if (g->csr.n == 0 || len_sources == 0 || len_effectors == 0 || len_cand == 0)
     return BPATH_BIO_ERR_EMPTY;
-  for (node_t i = 0; i < len_sources; i++)
-    if (sources[i] >= g->csr.n)
-      return BPATH_BIO_ERR_BAD_NODE;
-  for (node_t i = 0; i < len_effectors; i++)
-    if (effectors[i] >= g->csr.n)
-      return BPATH_BIO_ERR_BAD_NODE;
-  for (node_t i = 0; i < len_cand; i++)
-    if (candidates[i] >= g->csr.n)
-      return BPATH_BIO_ERR_BAD_NODE;
+  if (!isfinite(unreached_penalty) || unreached_penalty < 0.0)
+    return BPATH_BIO_ERR_BAD_OPT;
 
+  bpath_bio_status st = validate_node_set(sources, len_sources, g->csr.n);
+  if (st != BPATH_BIO_OK)
+    return st;
+  st = validate_node_set(effectors, len_effectors, g->csr.n);
+  if (st != BPATH_BIO_OK)
+    return st;
+  st = validate_node_set(candidates, len_cand, g->csr.n);
+  if (st != BPATH_BIO_OK)
+    return st;
+
+  int has_conf_budget = 0;
   double conf_budget = 0.0;
-  if (min_confidence > 0.0) {
-    if (min_confidence > 1.0)
-      return BPATH_BIO_ERR_BAD_PROB;
-    conf_budget = -log(min_confidence);
-  }
+  st = parse_min_confidence(min_confidence, &has_conf_budget, &conf_budget);
+  if (st != BPATH_BIO_OK)
+    return st;
 
   // Baseline S -> D distance without any knockout
   double base_dist = 0.0;
@@ -948,10 +1297,10 @@ bpath_bio_status bpath_bio_screen_knockouts(
     }
     CSRGraph base_csr = g->csr;
     edge_undo dummy = {NULL, 0, 0};
-    bpath_bio_status st = eval_knockout_set(
-        ws, g, &base_csr, &dummy, sources, len_sources, effectors,
-        len_effectors, NULL, 0u, conf_budget, unreached_penalty, act_src, d_buf,
-        NULL, &base_dist, &base_reached);
+    st = eval_knockout_set(ws, g, &base_csr, &dummy, sources, len_sources,
+                           effectors, len_effectors, NULL, 0u, has_conf_budget,
+                           conf_budget, unreached_penalty, act_src, d_buf, NULL,
+                           &base_dist, &base_reached);
     free(d_buf);
     free(act_src);
     bpath_workspace_destroy(ws);
@@ -979,6 +1328,7 @@ bpath_bio_status bpath_bio_screen_knockouts(
     ctxs[t].effectors = effectors;
     ctxs[t].len_effectors = len_effectors;
     ctxs[t].candidates = candidates;
+    ctxs[t].has_conf_budget = has_conf_budget;
     ctxs[t].conf_budget = conf_budget;
     ctxs[t].unreached_penalty = unreached_penalty;
     ctxs[t].base_dist = base_dist;
@@ -988,13 +1338,26 @@ bpath_bio_status bpath_bio_screen_knockouts(
     ctxs[t].out_scores = out_scores;
     ctxs[t].status = BPATH_BIO_OK;
     cur += len;
-    pthread_create(&threads[t], NULL, ko_worker, &ctxs[t]);
   }
-  bpath_bio_status st = BPATH_BIO_OK;
-  for (uint32_t t = 0; t < nt; t++) {
-    pthread_join(threads[t], NULL);
-    if (ctxs[t].status != BPATH_BIO_OK && st == BPATH_BIO_OK)
-      st = ctxs[t].status;
+
+  st = BPATH_BIO_OK;
+  if (nt == 1u) {
+    ko_worker(&ctxs[0]);
+    st = ctxs[0].status;
+  } else {
+    uint32_t created = 0;
+    for (uint32_t t = 0; t < nt; t++) {
+      if (pthread_create(&threads[t], NULL, ko_worker, &ctxs[t]) != 0) {
+        st = BPATH_BIO_ERR_THREAD;
+        break;
+      }
+      created++;
+    }
+    for (uint32_t t = 0; t < created; t++) {
+      pthread_join(threads[t], NULL);
+      if (ctxs[t].status != BPATH_BIO_OK && st == BPATH_BIO_OK)
+        st = ctxs[t].status;
+    }
   }
   free(threads);
   free(ctxs);
@@ -1008,27 +1371,31 @@ bpath_bio_status bpath_bio_reconstruct_path(
     weight_t *dist_out) {
   if (!g || !sources || !path_len_out || !dist_out)
     return BPATH_BIO_ERR_NULL_ARG;
+  if (len_ko > 0 && !ko)
+    return BPATH_BIO_ERR_NULL_ARG;
   if (g->csr.n == 0 || len_sources == 0)
     return BPATH_BIO_ERR_EMPTY;
   if (dst >= g->csr.n)
     return BPATH_BIO_ERR_BAD_NODE;
-  for (node_t i = 0; i < len_sources; i++)
-    if (sources[i] >= g->csr.n)
-      return BPATH_BIO_ERR_BAD_NODE;
-  for (node_t i = 0; i < len_ko; i++)
-    if (ko[i] >= g->csr.n)
-      return BPATH_BIO_ERR_BAD_NODE;
 
-  double conf_budget = 0.0;
-  if (min_confidence > 0.0) {
-    if (min_confidence > 1.0)
-      return BPATH_BIO_ERR_BAD_PROB;
-    conf_budget = -log(min_confidence);
+  bpath_bio_status st = validate_node_set(sources, len_sources, g->csr.n);
+  if (st != BPATH_BIO_OK)
+    return st;
+  if (len_ko > 0) {
+    st = validate_node_set(ko, len_ko, g->csr.n);
+    if (st != BPATH_BIO_OK)
+      return st;
   }
+
+  int has_conf_budget = 0;
+  double conf_budget = 0.0;
+  st = parse_min_confidence(min_confidence, &has_conf_budget, &conf_budget);
+  if (st != BPATH_BIO_OK)
+    return st;
 
   bpath_workspace *ws = bpath_workspace_create();
   size_t m_cnt = (g->csr.m > 0) ? (size_t)g->csr.m : 1u;
-  Edge *local_edges = (Edge *)malloc(sizeof(Edge) * m_cnt);
+  Edge *local_edges = (Edge *)calloc(m_cnt, sizeof(Edge));
   weight_t *d_buf = (weight_t *)malloc(sizeof(weight_t) * (size_t)g->csr.n);
   node_t *pr_buf = (node_t *)malloc(sizeof(node_t) * (size_t)g->csr.n);
   node_t *act_src = (node_t *)malloc(sizeof(node_t) * (size_t)len_sources);
@@ -1049,9 +1416,9 @@ bpath_bio_status bpath_bio_reconstruct_path(
 
   double md = 0.0;
   node_t rc = 0;
-  bpath_bio_status st = eval_knockout_set(
-      ws, g, &local_csr, &undo, sources, len_sources, &dst, 1u, ko, len_ko,
-      conf_budget, (double)WEIGHT_MAX, act_src, d_buf, pr_buf, &md, &rc);
+  st = eval_knockout_set(ws, g, &local_csr, &undo, sources, len_sources, &dst,
+                         1u, ko, len_ko, has_conf_budget, conf_budget,
+                         (double)WEIGHT_MAX, act_src, d_buf, pr_buf, &md, &rc);
 
   *path_len_out = 0;
   *dist_out = WEIGHT_MAX;
@@ -1067,12 +1434,14 @@ bpath_bio_status bpath_bio_reconstruct_path(
         rev[len++] = cur;
         cur = pr_buf[cur];
       }
+      *path_len_out = len;
       node_t out_n = (len < path_cap) ? len : path_cap;
       if (path_out && out_n > 0) {
         for (node_t i = 0; i < out_n; i++)
           path_out[i] = rev[len - 1u - i];
       }
-      *path_len_out = out_n;
+      if (len > path_cap || (!path_out && len > 0))
+        st = BPATH_BIO_ERR_TRUNCATED;
       free(rev);
     }
   }
@@ -1094,6 +1463,7 @@ typedef struct {
   node_t len_effectors;
   const node_t *candidates;
   const bpath_bio_ko_score *singles;
+  int has_conf_budget;
   double conf_budget;
   double unreached_penalty;
   double base_dist;
@@ -1109,7 +1479,7 @@ static void *sl_worker(void *arg) {
   sl_worker_ctx *c = (sl_worker_ctx *)arg;
   bpath_workspace *ws = bpath_workspace_create();
   size_t m_cnt = (c->g->csr.m > 0) ? (size_t)c->g->csr.m : 1u;
-  Edge *local_edges = (Edge *)malloc(sizeof(Edge) * m_cnt);
+  Edge *local_edges = (Edge *)calloc(m_cnt, sizeof(Edge));
   weight_t *d_buf = (weight_t *)malloc(sizeof(weight_t) * (size_t)c->g->csr.n);
   node_t *act_src = (node_t *)malloc(sizeof(node_t) * (size_t)c->len_sources);
   edge_undo undo = {NULL, 0, 0};
@@ -1136,8 +1506,8 @@ static void *sl_worker(void *arg) {
     node_t kr = 0;
     bpath_bio_status st = eval_knockout_set(
         ws, c->g, &local_csr, &undo, c->sources, c->len_sources, c->effectors,
-        c->len_effectors, ko, 2u, c->conf_budget, c->unreached_penalty, act_src,
-        d_buf, NULL, &kd, &kr);
+        c->len_effectors, ko, 2u, c->has_conf_budget, c->conf_budget,
+        c->unreached_penalty, act_src, d_buf, NULL, &kd, &kr);
     if (st != BPATH_BIO_OK) {
       c->status = st;
       break;
@@ -1189,6 +1559,20 @@ bpath_bio_status bpath_bio_synthetic_lethality(
     return BPATH_BIO_ERR_EMPTY;
   }
 
+  size_t fa = (size_t)len_cand;
+  size_t fb = fa - 1u;
+  if ((fa % 2u) == 0u)
+    fa /= 2u;
+  else
+    fb /= 2u;
+  if (fa > 0 && fb > SIZE_MAX / fa)
+    return BPATH_BIO_ERR_OVERFLOW;
+  size_t total_pairs = fa * fb;
+  if (total_pairs == 0)
+    return BPATH_BIO_ERR_EMPTY;
+  if (total_pairs > SIZE_MAX / sizeof(size_t))
+    return BPATH_BIO_ERR_OVERFLOW;
+
   bpath_bio_ko_score *singles =
       single_out ? single_out
                  : (bpath_bio_ko_score *)malloc(sizeof(bpath_bio_ko_score) *
@@ -1205,8 +1589,15 @@ bpath_bio_status bpath_bio_synthetic_lethality(
     return st;
   }
 
-  double conf_budget = (min_confidence > 0.0) ? -log(min_confidence) : 0.0;
-  size_t total_pairs = ((size_t)len_cand * ((size_t)len_cand - 1u)) / 2u;
+  int has_conf_budget = 0;
+  double conf_budget = 0.0;
+  st = parse_min_confidence(min_confidence, &has_conf_budget, &conf_budget);
+  if (st != BPATH_BIO_OK) {
+    if (!single_out)
+      free(singles);
+    return st;
+  }
+
   size_t *pi = (size_t *)malloc(sizeof(size_t) * total_pairs);
   size_t *pj = (size_t *)malloc(sizeof(size_t) * total_pairs);
   if (!pi || !pj) {
@@ -1250,6 +1641,7 @@ bpath_bio_status bpath_bio_synthetic_lethality(
     ctxs[t].len_effectors = len_effectors;
     ctxs[t].candidates = candidates;
     ctxs[t].singles = singles;
+    ctxs[t].has_conf_budget = has_conf_budget;
     ctxs[t].conf_budget = conf_budget;
     ctxs[t].unreached_penalty = unreached_penalty;
     ctxs[t].base_dist = singles[0].base_dist;
@@ -1260,12 +1652,26 @@ bpath_bio_status bpath_bio_synthetic_lethality(
     ctxs[t].out_pairs = pairs_out;
     ctxs[t].status = BPATH_BIO_OK;
     cur += len;
-    pthread_create(&threads[t], NULL, sl_worker, &ctxs[t]);
   }
-  for (uint32_t t = 0; t < nt; t++) {
-    pthread_join(threads[t], NULL);
-    if (ctxs[t].status != BPATH_BIO_OK && st == BPATH_BIO_OK)
-      st = ctxs[t].status;
+
+  st = BPATH_BIO_OK;
+  if (nt == 1u) {
+    sl_worker(&ctxs[0]);
+    st = ctxs[0].status;
+  } else {
+    uint32_t created = 0;
+    for (uint32_t t = 0; t < nt; t++) {
+      if (pthread_create(&threads[t], NULL, sl_worker, &ctxs[t]) != 0) {
+        st = BPATH_BIO_ERR_THREAD;
+        break;
+      }
+      created++;
+    }
+    for (uint32_t t = 0; t < created; t++) {
+      pthread_join(threads[t], NULL);
+      if (ctxs[t].status != BPATH_BIO_OK && st == BPATH_BIO_OK)
+        st = ctxs[t].status;
+    }
   }
   free(pi);
   free(pj);
@@ -1283,21 +1689,33 @@ bpath_bio_status bpath_bio_synthetic_lethality(
 
 // ---------------------------------------------------------------------------
 // 3. Exact Parallel Brandes Betweenness Centrality via bpath_query_sparse_ws
+//    (Fixed-tile dynamic scheduling -> bit-identical across any thread count)
 // ---------------------------------------------------------------------------
 
 typedef struct {
   const bpath_bio_graph *g;
-  const node_t *sources; // NULL -> [start_idx, end_idx)
-  node_t start_idx;
-  node_t end_idx;
+  const node_t *sources; // NULL -> 0..total_src-1
+  node_t total_src;
+  node_t tile_size;
+  size_t wave_start_tile;
+  size_t wave_num_tiles;
+  int has_budget;
   double budget;
-  double *local_bc;
+  double *tile_buf; // [wave_num_tiles * g->csr.n], pre-zeroed
+  pthread_mutex_t lock;
+  size_t next_tile;
+} bc_wave_shared;
+
+typedef struct {
+  bc_wave_shared *shared;
   bpath_bio_status status;
 } bc_worker_ctx;
 
 static void *bc_worker(void *arg) {
   bc_worker_ctx *c = (bc_worker_ctx *)arg;
-  const node_t n = c->g->csr.n;
+  bc_wave_shared *sh = c->shared;
+  const node_t n = sh->g->csr.n;
+
   bpath_workspace *ws = bpath_workspace_create();
   bpath_entry *settled = (bpath_entry *)malloc(sizeof(bpath_entry) * (size_t)n);
   weight_t *dist = (weight_t *)malloc(sizeof(weight_t) * (size_t)n);
@@ -1305,10 +1723,8 @@ static void *bc_worker(void *arg) {
   node_t *rank = (node_t *)malloc(sizeof(node_t) * (size_t)n);
   double *sigma = (double *)malloc(sizeof(double) * (size_t)n);
   double *delta = (double *)malloc(sizeof(double) * (size_t)n);
-  c->local_bc = (double *)calloc((size_t)n, sizeof(double));
 
-  if (!ws || !settled || !dist || !stamp || !rank || !sigma || !delta ||
-      !c->local_bc) {
+  if (!ws || !settled || !dist || !stamp || !rank || !sigma || !delta) {
     c->status = BPATH_BIO_ERR_ALLOC;
     free(settled);
     free(dist);
@@ -1316,84 +1732,103 @@ static void *bc_worker(void *arg) {
     free(rank);
     free(sigma);
     free(delta);
-    free(c->local_bc);
-    c->local_bc = NULL;
     if (ws)
       bpath_workspace_destroy(ws);
     return NULL;
   }
 
   bpath_opts bopts = bpath_opts_default();
-  bopts.budget =
-      (c->budget > 0.0) ? (weight_t)c->budget : BPATH_UNBOUNDED;
+  bopts.budget = sh->has_budget ? (weight_t)sh->budget : BPATH_UNBOUNDED;
 
   uint32_t gen = 0;
   c->status = BPATH_BIO_OK;
-  for (node_t idx = c->start_idx; idx < c->end_idx; idx++) {
-    node_t s = c->sources ? c->sources[idx] : idx;
-    node_t count = 0;
-    bpath_status bst = bpath_query_sparse_ws(ws, &c->g->csr, &s, NULL, 1u,
-                                             &bopts, settled, n, &count, NULL);
-    if (bst != BPATH_OK) {
-      c->status = BPATH_BIO_ERR_ENGINE;
+
+  for (;;) {
+    pthread_mutex_lock(&sh->lock);
+    size_t local_t = sh->next_tile;
+    if (local_t < sh->wave_num_tiles)
+      sh->next_tile = local_t + 1u;
+    pthread_mutex_unlock(&sh->lock);
+    if (local_t >= sh->wave_num_tiles)
       break;
-    }
 
-    gen++;
-    if (gen == 0) {
-      memset(stamp, 0, sizeof(uint32_t) * (size_t)n);
-      gen = 1u;
-    }
+    size_t global_t = sh->wave_start_tile + local_t;
+    node_t start_idx = (node_t)(global_t * (size_t)sh->tile_size);
+    size_t end_sz = (size_t)start_idx + (size_t)sh->tile_size;
+    node_t end_idx =
+        (end_sz < (size_t)sh->total_src) ? (node_t)end_sz : sh->total_src;
+    double *acc = sh->tile_buf + local_t * (size_t)n;
 
-    // settled[0..count) is in exact monotone non-decreasing distance order.
-    for (node_t i = 0; i < count; i++) {
-      node_t v = settled[i].v;
-      stamp[v] = gen;
-      dist[v] = settled[i].d;
-      rank[v] = i;
-      sigma[v] = 0.0;
-      delta[v] = 0.0;
-    }
-    sigma[s] = 1.0;
-
-    // Forward DAG shortest-path count pass
-    for (node_t i = 0; i < count; i++) {
-      node_t u = settled[i].v;
-      double du = (double)settled[i].d;
-      double su = sigma[u];
-      for (node_t e = c->g->csr.offset[u]; e < c->g->csr.offset[u + 1]; e++) {
-        node_t w = c->g->csr.edges[e].v;
-        if (stamp[w] != gen || rank[w] <= i)
-          continue;
-        double dw = (double)dist[w];
-        double nd = du + (double)c->g->csr.edges[e].w;
-        if (fabs(nd - dw) <= 1e-9 * (1.0 + dw))
-          sigma[w] += su;
+    for (node_t idx = start_idx; idx < end_idx; idx++) {
+      node_t s = sh->sources ? sh->sources[idx] : idx;
+      node_t count = 0;
+      bpath_status bst = bpath_query_sparse_ws(ws, &sh->g->csr, &s, NULL, 1u,
+                                               &bopts, settled, n, &count, NULL);
+      if (bst != BPATH_OK) {
+        c->status = BPATH_BIO_ERR_ENGINE;
+        goto cleanup;
       }
-    }
 
-    // Backward Brandes dependency accumulation pass
-    for (node_t ri = count; ri > 0; ri--) {
-      node_t i = ri - 1u;
-      node_t u = settled[i].v;
-      double du = (double)settled[i].d;
-      double su = sigma[u];
-      double dep = 0.0;
-      for (node_t e = c->g->csr.offset[u]; e < c->g->csr.offset[u + 1]; e++) {
-        node_t w = c->g->csr.edges[e].v;
-        if (stamp[w] != gen || rank[w] <= i)
-          continue;
-        double dw = (double)dist[w];
-        double nd = du + (double)c->g->csr.edges[e].w;
-        if (fabs(nd - dw) <= 1e-9 * (1.0 + dw) && sigma[w] > 0.0)
-          dep += (su / sigma[w]) * (1.0 + delta[w]);
+      gen++;
+      if (gen == 0) {
+        memset(stamp, 0, sizeof(uint32_t) * (size_t)n);
+        gen = 1u;
       }
-      delta[u] = dep;
-      if (u != s)
-        c->local_bc[u] += dep;
+
+      // settled[0..count) is in exact monotone non-decreasing distance order.
+      for (node_t i = 0; i < count; i++) {
+        node_t v = settled[i].v;
+        stamp[v] = gen;
+        dist[v] = settled[i].d;
+        rank[v] = i;
+        sigma[v] = 0.0;
+        delta[v] = 0.0;
+      }
+      sigma[s] = 1.0;
+
+      // Forward DAG shortest-path count pass (strictly positive weights ensure
+      // d(u) < d(w) -> rank[u] < rank[w] for every tight edge).
+      for (node_t i = 0; i < count; i++) {
+        node_t u = settled[i].v;
+        double du = (double)settled[i].d;
+        double su = sigma[u];
+        for (node_t e = sh->g->csr.offset[u]; e < sh->g->csr.offset[u + 1];
+             e++) {
+          node_t w = sh->g->csr.edges[e].v;
+          if (stamp[w] != gen || rank[w] <= i)
+            continue;
+          double dw = (double)dist[w];
+          double nd = du + (double)sh->g->csr.edges[e].w;
+          if (fabs(nd - dw) <= 1e-9 * (1.0 + dw))
+            sigma[w] += su;
+        }
+      }
+
+      // Backward Brandes dependency accumulation pass
+      for (node_t ri = count; ri > 0; ri--) {
+        node_t i = ri - 1u;
+        node_t u = settled[i].v;
+        double du = (double)settled[i].d;
+        double su = sigma[u];
+        double dep = 0.0;
+        for (node_t e = sh->g->csr.offset[u]; e < sh->g->csr.offset[u + 1];
+             e++) {
+          node_t w = sh->g->csr.edges[e].v;
+          if (stamp[w] != gen || rank[w] <= i)
+            continue;
+          double dw = (double)dist[w];
+          double nd = du + (double)sh->g->csr.edges[e].w;
+          if (fabs(nd - dw) <= 1e-9 * (1.0 + dw) && sigma[w] > 0.0)
+            dep += (su / sigma[w]) * (1.0 + delta[w]);
+        }
+        delta[u] = dep;
+        if (u != s)
+          acc[u] += dep;
+      }
     }
   }
 
+cleanup:
   free(settled);
   free(dist);
   free(stamp);
@@ -1413,67 +1848,125 @@ bpath_bio_status bpath_bio_betweenness(const bpath_bio_graph *g,
     return BPATH_BIO_ERR_NULL_ARG;
   if (g->csr.n == 0)
     return BPATH_BIO_ERR_EMPTY;
+  if (g->has_zero_weight)
+    return BPATH_BIO_ERR_BAD_PROB;
 
   node_t total_src = sources ? len_src : g->csr.n;
   if (total_src == 0)
     return BPATH_BIO_ERR_EMPTY;
   if (sources) {
-    for (node_t i = 0; i < total_src; i++)
-      if (sources[i] >= g->csr.n)
-        return BPATH_BIO_ERR_BAD_NODE;
+    bpath_bio_status vst = validate_node_set(sources, total_src, g->csr.n);
+    if (vst != BPATH_BIO_OK)
+      return vst;
   }
 
+  int has_budget = 0;
   double budget = 0.0;
-  if (min_confidence > 0.0) {
-    if (min_confidence > 1.0)
-      return BPATH_BIO_ERR_BAD_PROB;
-    budget = -log(min_confidence);
-  }
+  bpath_bio_status st =
+      parse_min_confidence(min_confidence, &has_budget, &budget);
+  if (st != BPATH_BIO_OK)
+    return st;
 
-  uint32_t nt = resolve_threads(num_threads, total_src);
-  pthread_t *threads = (pthread_t *)malloc(sizeof(pthread_t) * nt);
-  bc_worker_ctx *ctxs = (bc_worker_ctx *)malloc(sizeof(bc_worker_ctx) * nt);
-  if (!threads || !ctxs) {
-    free(threads);
-    free(ctxs);
-    return BPATH_BIO_ERR_ALLOC;
-  }
-
-  node_t chunk = total_src / nt;
-  node_t rem = total_src % nt;
-  node_t cur = 0;
-  for (uint32_t t = 0; t < nt; t++) {
-    node_t len = chunk + (t < rem ? 1u : 0u);
-    ctxs[t].g = g;
-    ctxs[t].sources = sources;
-    ctxs[t].start_idx = cur;
-    ctxs[t].end_idx = cur + len;
-    ctxs[t].budget = budget;
-    ctxs[t].local_bc = NULL;
-    ctxs[t].status = BPATH_BIO_OK;
-    cur += len;
-    pthread_create(&threads[t], NULL, bc_worker, &ctxs[t]);
-  }
-
-  bpath_bio_status st = BPATH_BIO_OK;
-  for (node_t i = 0; i < g->csr.n; i++)
+  const node_t n = g->csr.n;
+  for (node_t i = 0; i < n; i++)
     centrality_out[i] = 0.0;
 
-  for (uint32_t t = 0; t < nt; t++) {
-    pthread_join(threads[t], NULL);
-    if (ctxs[t].status != BPATH_BIO_OK && st == BPATH_BIO_OK)
-      st = ctxs[t].status;
-    if (ctxs[t].local_bc) {
-      for (node_t i = 0; i < g->csr.n; i++)
-        centrality_out[i] += ctxs[t].local_bc[i];
-      free(ctxs[t].local_bc);
+  // Fixed tile size depending ONLY on total_src (never on num_threads), so
+  // reduction order across tiles is bit-identical for any thread count.
+  node_t tile_size =
+      (total_src >= 2048u) ? 128u : (total_src >= 128u ? 16u : 1u);
+  size_t num_tiles =
+      ((size_t)total_src + (size_t)tile_size - 1u) / (size_t)tile_size;
+
+  size_t per_tile_bytes = (size_t)n * sizeof(double);
+  size_t max_wave = (per_tile_bytes > 0)
+                        ? (BPATH_BIO_BC_WAVE_BYTES / per_tile_bytes)
+                        : 1u;
+  if (max_wave < 1u)
+    max_wave = 1u;
+  if (max_wave > num_tiles)
+    max_wave = num_tiles;
+
+  if (max_wave > SIZE_MAX / (size_t)n ||
+      (max_wave * (size_t)n) > SIZE_MAX / sizeof(double))
+    return BPATH_BIO_ERR_OVERFLOW;
+
+  double *tile_buf = (double *)malloc(max_wave * (size_t)n * sizeof(double));
+  if (!tile_buf)
+    return BPATH_BIO_ERR_ALLOC;
+
+  bc_wave_shared shared;
+  shared.g = g;
+  shared.sources = sources;
+  shared.total_src = total_src;
+  shared.tile_size = tile_size;
+  shared.has_budget = has_budget;
+  shared.budget = budget;
+  shared.tile_buf = tile_buf;
+  if (pthread_mutex_init(&shared.lock, NULL) != 0) {
+    free(tile_buf);
+    return BPATH_BIO_ERR_THREAD;
+  }
+
+  st = BPATH_BIO_OK;
+  for (size_t wave = 0; wave < num_tiles && st == BPATH_BIO_OK;
+       wave += max_wave) {
+    size_t wcnt =
+        (num_tiles - wave < max_wave) ? (num_tiles - wave) : max_wave;
+    memset(tile_buf, 0, wcnt * (size_t)n * sizeof(double));
+    shared.wave_start_tile = wave;
+    shared.wave_num_tiles = wcnt;
+    shared.next_tile = 0u;
+
+    uint32_t nt = resolve_threads(num_threads, wcnt);
+    if (nt == 1u) {
+      bc_worker_ctx ctx;
+      ctx.shared = &shared;
+      ctx.status = BPATH_BIO_OK;
+      bc_worker(&ctx);
+      st = ctx.status;
+    } else {
+      pthread_t *threads = (pthread_t *)malloc(sizeof(pthread_t) * nt);
+      bc_worker_ctx *ctxs = (bc_worker_ctx *)malloc(sizeof(bc_worker_ctx) * nt);
+      if (!threads || !ctxs) {
+        free(threads);
+        free(ctxs);
+        st = BPATH_BIO_ERR_ALLOC;
+        break;
+      }
+      uint32_t created = 0;
+      for (uint32_t t = 0; t < nt; t++) {
+        ctxs[t].shared = &shared;
+        ctxs[t].status = BPATH_BIO_OK;
+        if (pthread_create(&threads[t], NULL, bc_worker, &ctxs[t]) != 0) {
+          st = BPATH_BIO_ERR_THREAD;
+          break;
+        }
+        created++;
+      }
+      for (uint32_t t = 0; t < created; t++) {
+        pthread_join(threads[t], NULL);
+        if (ctxs[t].status != BPATH_BIO_OK && st == BPATH_BIO_OK)
+          st = ctxs[t].status;
+      }
+      free(threads);
+      free(ctxs);
+    }
+
+    if (st == BPATH_BIO_OK) {
+      for (size_t t = 0; t < wcnt; t++) {
+        const double *acc = tile_buf + t * (size_t)n;
+        for (node_t i = 0; i < n; i++)
+          centrality_out[i] += acc[i];
+      }
     }
   }
-  free(threads);
-  free(ctxs);
+
+  pthread_mutex_destroy(&shared.lock);
+  free(tile_buf);
 
   if (st == BPATH_BIO_OK && undirected) {
-    for (node_t i = 0; i < g->csr.n; i++)
+    for (node_t i = 0; i < n; i++)
       centrality_out[i] *= 0.5;
   }
   return st;

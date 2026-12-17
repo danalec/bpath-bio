@@ -1,14 +1,20 @@
 /-
-  Bio.lean — Machine-checked mathematical contracts for bpath-bio.
+  Bio.lean — Machine-checked real-arithmetic mathematical contracts for bpath-bio.
 
-  Proves the eight foundational properties connecting Network Medicine
+  Proves 13 foundational properties over `ℝ` connecting Network Medicine
   (log-probability maximum-likelihood signaling, confidence-bounded sparse
-  pruning, affinity-weighted multi-source proximity, knockout monotonicity,
-  and Brandes shortest-path DAG acyclicity) to bpath's exact solver contracts.
+  pruning, exact Guney et al. (2016) & affinity-weighted multi-source proximity,
+  minimum-path knockout monotonicity, and Brandes shortest-path DAG acyclicity)
+  to bpath's exact solver contracts.
+
+  Scope note: these theorems formalize the underlying real-number mathematical
+  model (`ℝ`); they do not formally verify the C99 implementation or IEEE-754
+  floating-point rounding.
 -/
 
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Data.Finset.Basic
+import Mathlib.Data.Finset.Lattice.Fold
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 
 namespace BpathBio
@@ -81,8 +87,8 @@ theorem confidence_cutoff_iff {ps : List ℝ} {τ : ℝ}
     have hlog : Real.log τ ≤ Real.log (pathProb ps) := Real.log_le_log hτ h
     linarith
 
-/-- In-silico knockout monotonicity: raising edge weights (blocking a protein) never reduces
-    the cost of any pathway. -/
+/-- In-silico knockout monotonicity for a single pathway: raising edge weights (blocking
+    a protein) never reduces the cost of any pathway. -/
 theorem knockout_pathWeight_mono {E : Type*} {w w' : E → ℝ}
     (hle : ∀ e, w e ≤ w' e) :
     ∀ (P : List E), (P.map w).sum ≤ (P.map w').sum
@@ -91,21 +97,75 @@ theorem knockout_pathWeight_mono {E : Type*} {w w' : E → ℝ}
     simp only [List.map_cons, List.sum_cons]
     exact add_le_add (hle e) (knockout_pathWeight_mono hle rest)
 
-/-- Affinity-weighted network proximity: evaluating `d_c(T, D)` from a single multi-source
-    `bpath_solve_ws` distance vector `D_ms(v) = min_{t ∈ T} (d₀(t) + dist(t, v))` is exact. -/
-theorem affinity_proximity_exact {V : Type*} (D : Finset V) (D_ms : V → ℝ)
-    (best : V → ℝ) (hsolve : ∀ v ∈ D, D_ms v = best v) :
-    (∑ v ∈ D, D_ms v) / (D.card : ℝ) = (∑ v ∈ D, best v) / (D.card : ℝ) := by
+/-- In-silico knockout monotonicity for optimal (minimum-cost) signaling distance:
+    over any nonempty finite family of candidate pathways `paths`, raising edge weights
+    never decreases the minimum signaling cost (`Δ(u) ≥ 0`). -/
+theorem knockout_minWeight_mono {E : Type*} {w w' : E → ℝ}
+    (hle : ∀ e, w e ≤ w' e) (paths : Finset (List E)) (hpaths : paths.Nonempty) :
+    paths.inf' hpaths (fun P ↦ (P.map w).sum) ≤ paths.inf' hpaths (fun P ↦ (P.map w').sum) := by
+  refine Finset.le_inf' hpaths _ (fun P hP ↦ ?_)
+  exact le_trans (Finset.inf'_le (fun Q ↦ (Q.map w).sum) hP) (knockout_pathWeight_mono hle P)
+
+/-- Exact Guney et al. (2016) closest proximity via a single multi-source call:
+    when `M(t) = min_{s ∈ D} dist(t, s)` is computed from a single multi-source solve
+    seeded from `D` (on `G` when undirected or `G^R` when directed), averaging
+    `d₀(t) + M(t)` over drug targets `T` equals exact affinity-weighted Guney `d_c(D, T)`. -/
+theorem guney_proximity_exact {V : Type*} (T D : Finset V) (hD : D.Nonempty)
+    (dist : V → V → ℝ) (d0 : V → ℝ) (M : V → ℝ)
+    (hsolve : ∀ t ∈ T, M t = D.inf' hD (fun s ↦ dist t s)) :
+    (∑ t ∈ T, (d0 t + M t)) / (T.card : ℝ) =
+      (∑ t ∈ T, (d0 t + D.inf' hD (fun s ↦ dist t s))) / (T.card : ℝ) := by
+  congr 1
+  refine Finset.sum_congr rfl (fun t ht ↦ ?_)
+  rw [hsolve t ht]
+
+/-- Undirected symmetry of Guney multi-source seeding: when `dist` is symmetric,
+    seeding from `D` on `G` directly yields `min_{s ∈ D} dist(t, s)` without reversing edges. -/
+theorem guney_undirected_symm {V : Type*} (D : Finset V) (hD : D.Nonempty)
+    (dist : V → V → ℝ) (hsym : ∀ u v, dist u v = dist v u) (t : V) :
+    D.inf' hD (fun s ↦ dist s t) = D.inf' hD (fun s ↦ dist t s) := by
+  exact Finset.inf'_congr hD rfl (fun s _ ↦ hsym s t)
+
+/-- Disease-centric affinity-weighted proximity: evaluating `d_c'(T, D)` from a single
+    multi-source `bpath_solve_ws` vector `D_ms(v) = min_{t ∈ T} (d₀(t) + dist(t, v))`
+    is exact. -/
+theorem affinity_proximity_exact {V : Type*} (T D : Finset V) (hT : T.Nonempty)
+    (dist : V → V → ℝ) (d0 : V → ℝ) (D_ms : V → ℝ)
+    (hsolve : ∀ v ∈ D, D_ms v = T.inf' hT (fun t ↦ d0 t + dist t v)) :
+    (∑ v ∈ D, D_ms v) / (D.card : ℝ) =
+      (∑ v ∈ D, T.inf' hT (fun t ↦ d0 t + dist t v)) / (D.card : ℝ) := by
   congr 1
   exact Finset.sum_congr rfl hsolve
 
 /-- Brandes shortest-path DAG strict ordering: any tight edge `(u, w)` with interaction
     probability `p < 1` (so `-ln p > 0`, as in STRING v12 where `p ≤ 0.999`) satisfies
-    `d(u) < d(w)`, certifying acyclicity under `bpath_query_sparse_ws` monotone order. -/
+    `d(u) < d(w)`. -/
 theorem brandes_dag_strict_order {du dw p : ℝ} (hp0 : 0 < p) (hp1 : p < 1)
     (htight : du + negLog p = dw) : du < dw := by
   unfold negLog at htight
   have hlog : Real.log p < 0 := Real.log_neg hp0 hp1
   linarith
+
+/-- Brandes shortest-path DAG acyclicity: no nonempty cycle of tight edges can exist
+    whenever every edge has interaction probability `p ∈ (0, 1)`. -/
+theorem brandes_dag_acyclic {V : Type*} (d : V → ℝ)
+    (tight : V → V → Prop)
+    (hstrict : ∀ u v, tight u v → d u < d v) :
+    ∀ {u v : V} {walk : List V},
+      walk ≠ [] → List.IsChain tight (u :: walk) → walk.getLast? = some v → d u < d v := by
+  intro u v walk hne hchain hlast
+  induction walk generalizing u with
+  | nil => contradiction
+  | cons w rest ih =>
+    cases rest with
+    | nil =>
+      simp only [List.getLast?_singleton, Option.some.injEq] at hlast
+      subst hlast
+      exact hstrict u w (List.IsChain.rel hchain)
+    | cons x xs =>
+      have huw : d u < d w := hstrict u w (List.IsChain.rel hchain)
+      have htail : List.IsChain tight (w :: x :: xs) := List.IsChain.tail hchain
+      have hlast' : (x :: xs).getLast? = some v := by simpa using hlast
+      exact lt_trans huw (ih (List.cons_ne_nil x xs) htail hlast')
 
 end BpathBio

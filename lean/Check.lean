@@ -7,5 +7,9 @@ import Bio
 #print axioms BpathBio.pathWeight_eq_negLog_pathProb
 #print axioms BpathBio.confidence_cutoff_iff
 #print axioms BpathBio.knockout_pathWeight_mono
+#print axioms BpathBio.knockout_minWeight_mono
+#print axioms BpathBio.guney_proximity_exact
+#print axioms BpathBio.guney_undirected_symm
 #print axioms BpathBio.affinity_proximity_exact
 #print axioms BpathBio.brandes_dag_strict_order
+#print axioms BpathBio.brandes_dag_acyclic

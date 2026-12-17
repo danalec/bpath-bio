@@ -16,28 +16,39 @@ concurrency:
 jobs:
   c99-tests-and-sanitizers:
     name: C99 GCC+Clang, ASan+UBSan & Report Gate
+    if: github.event_name != 'pull_request' || contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)
+    timeout-minutes: 30
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: recursive
 
-      - name: Install compilers & CMake
+      - name: Install compilers, CMake & static analysis tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends gcc clang cmake ninja-build python3
+          sudo apt-get install -y --no-install-recommends \
+            gcc clang clang-tidy cmake ninja-build python3
 
       - name: GCC Release build & CTest (-Werror)
         run: |
           cmake -S . -B build/gcc-release -G Ninja -DCMAKE_C_COMPILER=gcc \
-            -DCMAKE_BUILD_TYPE=Release -DBPATH_BIO_WERROR=ON
+            -DCMAKE_BUILD_TYPE=Release -DBPATH_BIO_WERROR=ON \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
           cmake --build build/gcc-release -j
           ctest --test-dir build/gcc-release --output-on-failure -V
+
+      - name: CMake install & package export smoke check
+        run: |
+          cmake --install build/gcc-release --prefix build/install-prefix
+          test -f build/install-prefix/lib/cmake/bpath_bio/bpath_bioConfig.cmake
+          test -f build/install-prefix/include/bpath_bio/bpath_bio.h
 
       - name: Clang Release build & CTest (-Werror)
         run: |
           cmake -S . -B build/clang-release -G Ninja -DCMAKE_C_COMPILER=clang \
-            -DCMAKE_BUILD_TYPE=Release -DBPATH_BIO_WERROR=ON
+            -DCMAKE_BUILD_TYPE=Release -DBPATH_BIO_WERROR=ON \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
           cmake --build build/clang-release -j
           ctest --test-dir build/clang-release --output-on-failure -V
 
@@ -50,16 +61,36 @@ jobs:
           cmake --build build/asan -j
           ctest --test-dir build/asan --output-on-failure -V
 
-      - name: Verify reproducible HTML report matches JSON results
+      - name: Clang libFuzzer smoke run (BPBIO001 binary parser)
         run: |
+          cmake -S . -B build/fuzz -G Ninja -DCMAKE_C_COMPILER=clang \
+            -DBPATH_BIO_BUILD_FUZZER=ON -DBPATH_BIO_BUILD_TESTS=OFF
+          cmake --build build/fuzz -j --target fuzz_load_bin
+          mkdir -p build/fuzz-corpus
+          cp fuzz/corpus/* build/fuzz-corpus/
+          ./build/fuzz/fuzz_load_bin build/fuzz-corpus -max_total_time=10 -print_final_stats=1
+
+      - name: Static analysis (clang-tidy)
+        run: |
+          clang-tidy -p build/clang-release \
+            --checks='-*,bugprone-*,clang-analyzer-*,-bugprone-easily-swappable-parameters,-bugprone-branch-clone,-bugprone-reserved-identifier,-bugprone-signed-bitwise,-clang-analyzer-security.ArrayBound,-clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling' \
+            --warnings-as-errors='*' \
+            src/bpath_bio.c src/bpath_bio_cli.c
+
+      - name: Python lint (ruff) & reproducible HTML report gate
+        run: |
+          python3 -m pip install --quiet ruff
+          ruff check tools/
           python3 -B tools/render_report.py
           git diff --exit-code results/bpath_bio_report.html
 
   lean4:
     name: Lean 4 & Axiom Audit
+    if: github.event_name != 'pull_request' || contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)
+    timeout-minutes: 30
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install elan
         run: |
@@ -68,7 +99,7 @@ jobs:
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
 
       - name: Cache Lean .lake packages & build artifacts
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             lean/.lake
@@ -77,7 +108,7 @@ jobs:
           restore-keys: |
             lean4-bio-
 
-      - name: Build Bio.lean & audit all 9 theorems (zero sorry, standard axioms)
+      - name: Build Bio.lean & audit all 13 theorems (zero sorry, standard axioms)
         run: |
           cd lean
           lake exe cache get
@@ -95,8 +126,12 @@ jobs:
             "BpathBio.pathWeight_eq_negLog_pathProb",
             "BpathBio.confidence_cutoff_iff",
             "BpathBio.knockout_pathWeight_mono",
+            "BpathBio.knockout_minWeight_mono",
+            "BpathBio.guney_proximity_exact",
+            "BpathBio.guney_undirected_symm",
             "BpathBio.affinity_proximity_exact",
             "BpathBio.brandes_dag_strict_order",
+            "BpathBio.brandes_dag_acyclic",
           ]
           lines = [l.strip() for l in out.splitlines() if l.strip()]
           assert len(lines) == len(expected), f"expected {len(expected)} lines, got {len(lines)}"
@@ -104,5 +139,5 @@ jobs:
             assert name in line, f"missing {name} in {line}"
             assert "sorryAx" not in line, f"sorryAx found: {line}"
             assert "depends on axioms: [propext, Classical.choice, Quot.sound]" in line, f"unexpected axioms: {line}"
-          print("OK: all 9 Lean 4 theorems verified under standard axioms only!")
+          print("OK: all 13 Lean 4 theorems verified under standard axioms only!")
           ' "$OUT"
