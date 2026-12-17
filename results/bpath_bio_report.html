@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>bpath-bio — Real Human STRING v12 Network Medicine Report</title>
+<style>
+  :root { --bg:#0b0e14; --card:#121722; --bd:#222b3d; --fg:#e5ecf6; --mut:#8fa0b8; --acc:#34d399; --blu:#60a5fa; --vio:#c084fc; }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:28px 20px 64px; background:var(--bg); color:var(--fg); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; line-height:1.5; }
+  .wrap { max-width:1120px; margin:0 auto; }
+  h1 { margin:0 0 8px; font-size:30px; letter-spacing:-0.02em; }
+  h2 { margin:32px 0 12px; font-size:20px; border-bottom:1px solid var(--bd); padding-bottom:6px; }
+  h3 { margin:0 0 8px; font-size:16px; color:#f1f5f9; }
+  .muted { color:var(--mut); font-size:13.5px; margin:0 0 14px; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:12px; margin:20px 0 28px; }
+  .kpi { background:var(--card); border:1px solid var(--bd); border-radius:10px; padding:14px 16px; }
+  .kpi .v { font-family:ui-monospace,monospace; font-size:24px; font-weight:700; color:var(--acc); }
+  .kpi .v.b { color:var(--blu); }
+  .kpi .v.p { color:var(--vio); }
+  .kpi .l { font-size:12.5px; font-weight:600; margin-top:4px; }
+  .kpi .s { font-family:ui-monospace,monospace; font-size:11px; color:var(--mut); margin-top:2px; }
+  .card { background:var(--card); border:1px solid var(--bd); border-radius:12px; padding:18px 20px; margin-bottom:18px; }
+  .callout { background:#0e1c19; border:1px solid #1e4d3d; border-radius:8px; padding:10px 14px; font-size:13px; margin:10px 0 14px; }
+  code { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; background:rgba(255,255,255,0.06); padding:1px 5px; border-radius:4px; font-size:12.5px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { padding:8px 10px; border-bottom:1px solid var(--bd); text-align:left; }
+  th { color:var(--mut); font-weight:600; font-size:11.5px; text-transform:uppercase; letter-spacing:0.04em; }
+  .num { text-align:right; font-family:ui-monospace,monospace; }
+  .pos { color:var(--acc); font-weight:700; }
+  .grid2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(460px,1fr)); gap:16px; }
+  footer { margin-top:36px; font-size:12px; color:var(--mut); text-align:center; }
+</style></head><body>
+<div class="wrap">
+  <h1>bpath-bio — Human Interactome Network Medicine Report</h1>
+  <p class="muted">Real STRING v12 Human PPI (16,201 proteins, 236,930 undirected high-confidence interactions, 473,860 directed CSR arcs; weights <code>-ln(p)</code>) · Powered by <code>danalec/bpath</code> (Apache-2.0) · 9 Lean 4 theorems (zero <code>sorry</code>)</p>
+
+  <div class="kpis">
+    <div class="kpi"><div class="v">0.788</div><div class="l">FDA Panel AUROC</div><div class="s">Known median Z=-1.57 vs off -0.31</div></div>
+    <div class="kpi"><div class="v b">730×</div><div class="l">vs. Python heapq</div><div class="s">8.71s for 64,064 runs (16T)</div></div>
+    <div class="kpi"><div class="v">1.90×</div><div class="l">bpath vs. 4-ary Heap (1T)</div><div class="s">1.346 ms vs 2.563 ms/call</div></div>
+    <div class="kpi"><div class="v p">6.45s</div><div class="l">All-16,201 Brandes</div><div class="s">Exact parallel τ=0.50 bottlenecks</div></div>
+  </div>
+
+  <h2>1. 8×8 FDA Drug–Disease Network Proximity (64,000 Degree-Preserving Permutations)</h2>
+  <div class="card">
+    <p class="muted">White-bordered cells are the 8 known FDA-approved clinical indications. Lower (more negative) Z-score indicates closer maximum-likelihood signaling proximity on the real human STRING v12 interactome.</p>
+    <svg viewBox="0 0 871 474" width="100%" style="max-width:871px;display:block;margin:0 auto" xmlns="http://www.w3.org/2000/svg">
+<text x="217.0" y="98.0" fill="#9fb0c8" font-size="10.5" font-family="ui-monospace,monospace" text-anchor="start" transform="rotate(-32 217.0 98.0)">Chronic Myeloid Leuke…</text>
+<text x="301.0" y="98.0" fill="#9fb0c8" font-size="10.5" font-family="ui-monospace,monospace" text-anchor="start" transform="rotate(-32 301.0 98.0)">HER2+ Breast Cancer</text>
+<text x="385.0" y="98.0" fill="#9fb0c8" font-size="10.5" font-family="ui-monospace,monospace" text-anchor="start" transform="rotate(-32 385.0 98.0)">BRCA-Deficient Ovaria…</text>
+<text x="469.0" y="98.0" fill="#9fb0c8" font-size="10.5" font-family="ui-monospace,monospace" text-anchor="start" transform="rotate(-32 469.0 98.0)">BRAF-Mutant Melanoma</text>
+<text x="553.0" y="98.0" fill="#9fb0c8" font-size="10.5" font-family="ui-monospace,monospace" text-anchor="start" transform="rotate(-32 553.0 98.0)">Pulmonary Arterial Hy…</text>
+<text x="637.0" y="98.0" fill="#9fb0c8" font-size="10.5" font-family="ui-monospace,monospace" text-anchor="start" transform="rotate(-32 637.0 98.0)">Cardiovascular Inflam…</text>
+<text x="721.0" y="98.0" fill="#9fb0c8" font-size="10.5" font-family="ui-monospace,monospace" text-anchor="start" transform="rotate(-32 721.0 98.0)">Type 2 Diabetes</text>
+<text x="805.0" y="98.0" fill="#9fb0c8" font-size="10.5" font-family="ui-monospace,monospace" text-anchor="start" transform="rotate(-32 805.0 98.0)">Myelofibrosis / JAK-S…</text>
+<text x="165" y="135.0" fill="#e2e8f0" font-size="11.5" font-weight="600" font-family="ui-monospace,monospace" text-anchor="end">Imatinib</text>
+<rect x="177" y="112" width="80" height="38" rx="6" fill="#1e3a2f" stroke="#f8fafc" stroke-width="2.2"><title>Imatinib vs Chronic Myeloid Leukemia: Z=-1.77, d_c=0.002, p=0.0010</title></rect>
+<text x="217.0" y="135.0" fill="#d6deeb" font-size="11.5" font-weight="700" font-family="ui-monospace,monospace" text-anchor="middle">-1.77</text>
+<rect x="261" y="112" width="80" height="38" rx="6" fill="#4ade80" stroke="#0f141e" stroke-width="1.2"><title>Imatinib vs HER2+ Breast Cancer: Z=-2.30, d_c=0.003, p=0.0020</title></rect>
+<text x="301.0" y="135.0" fill="#06130d" font-size="11.5" font-weight="700" font-family="ui-monospace,monospace" text-anchor="middle">-2.30</text>
+<rect x="345" y="112" width="80" height="38" rx="6" fill="#1e3a2f" stroke="#0f141e" stroke-width="1.2"><title>Imatinib vs BRCA-Deficient Ovarian/Breast: Z=-1.18, d_c=0.005, p=0.0320</title></rect>
+<text x="385.0" y="135.0" fill="#d6deeb" font-size="11.5" font-weight="500" font-family="ui-monospace,monospace" text-anchor="middle">-1.18</text>
+<rect x="429" y="112" width="80" height="38" rx="6" fill="#1b202c" stroke="#0f141e" stroke-width="1.2"><title>Imatinib vs BRAF-Mutant Melanoma: Z=-0.88, d_c=0.007, p=0.1508</title></rect>
+<text x="469.0" y="135.0" fill="#d6deeb" font-size="11.5" font-weight="500" font-family="ui-monospace,monospace" text-anchor="middle">-0.88</text>
+<rect x="513" y="112" width="80" height="38" rx="6" fill="#1b202c" stroke="#0f141e" stroke-width="1.2"><title>Imatinib vs Pulmonary Arterial Hypertension: Z=0.14, d_c=0.032, p=0.6344</title></rect>
+<text x="553.0" y="135.0" fill="#d6deeb" font-size="11.5" font-weight="500" font-family="ui-monospace,monospace" text-anchor="middle">+0.14</text>
+<rect x="597" y="112" width="80" height="38" rx="6" fill="#1b202c" stroke="#0f141e" stroke-width="1.2"><title>Imatinib vs Cardiovascular Inflammation: Z=-0.16, d_c=0.039, p=0.5375</title></rect>
+<text x="637.0" y="135.0" fill="#d6deeb" font-size="11.5" font-weight="500" font-family="ui-monospace,monospace" text-anchor="middle">-0.16</text>
+<rect x="681" y="112" width="80" height="38" rx="6" fill="#1b202c" stroke="#0f141e" stroke-width="1.2"><title>Imatinib vs Type 2 Diabetes: Z=-0.72, d_c=0.009, p=0.2807</title></rect>
+<text x="721.0" y="135.0" fill="#d6deeb" font-size="11.5" font-weight="500" font-family="ui-monospace,monospace" text-anchor="middle">-0.72</text>
+<rect x="765" y="112" width="80" height="38" rx="6" fill="#1e3a2f" stroke="#0f141e" stroke-width="1.2"><title>Imatinib vs Myelofibrosis / JAK-STAT: Z=-1.21, d_c=0.006, p=0.0500</title></rect>
+<text x="805.0" y="135.0" fill="#d6deeb" font-size="11.5" font-weight="500" font-family="ui-monospace,monospace" text-anchor="middle">-1.21</text>
+<text x="165" y="177.0" fill="#e2e8f0" font-size="11.5" font-weight="600" font-family="ui-monospace,monospace" text-anchor="end">Lapatinib</text>
+<rect x="177" y="154" width="80" height="38" rx="6" fill="#1e3a2f" stroke="#0f141e" stroke-width="1.2"><title>Lapatinib vs Chronic Myeloid Leukemia: Z=-1.75, d_c=0.002, p=0.0010</title></rect>
+<text x="217.0" y="177.0" fill="#d6deeb" font-size="11.5" font-weight="500" font-family="ui-monospace,monospace" text-anchor="middle">-1.75</text>
+<rect x="261" y="154" width="80" height="38" rx="6" fill="#4ade80" stroke="#f8fafc" stroke-width="2.2"><title>Lapatinib vs HER2+ Breast Cancer: Z=-2.49, d_c=0.002, p=0.0010</title></rect>
+<text x="301.0" y="177.0" fill="#06130d" font-size="11.5" font-weight="700" font-family="ui-monospace,monospace" text-anchor="middle">-2.49</text>
+<rect x="345" y="154" width="80" height="38" rx="6" fill="#1e3a2f" stroke="#0f141e" stroke-width="1.2"><title>Lapatinib vs BRCA-Deficient Ovarian/Breast: Z=-1.16, d_c=0.004, p=0.0290</title></rect>
+<text x="385.0" y="177.0" fill="#d6deeb" font-size="11.5" font-weight="500" font-family="ui-monospace,monospace" text-anchor="middle">-1.16</text>
+<rect x="429" y="154" width="80" height="38" rx="6" fill="#1e3a2f" stroke="#0f141e" stroke-width="1.2"><title>Lapatinib vs BRAF-Mutant Melanoma: Z=-1.06, d_c=0.006, p=0.0609</title></rect>
+<text x="469.0" y="177.0" fill="#d6deeb" font-size="11.5" font-weight="500" font-family="ui-monospace,monospace" text-anchor="middle">-1.06</text>
+<rect x="513" y="154" width="80" height="38" rx="6" fill="#1b202c" stroke="#0f141e" stroke-width="1.2"><title>Lapatinib vs Pulmonary Arterial Hypertension: Z=0.04, d_c=0.032, p=0.6054</title></rect>
+<text x="553.0" y="177.0" fill="#d6deeb" font-size="11.5" font-weight="500" font-family="ui-monospace,monospace" text-anchor="middle">+0.04</text>
+<rect x="597" y="154" width="80" height="38" rx="6" fill="#1b202c" stroke="#0f141e" stroke-width="1.2"><title>Lapatinib vs Cardiovascular Inflammation: Z=-0.17, d_c=0.039, p=0.5495</title></rect>
+<text x="637.0" y="177.0" fill="#d6deeb" font-size="11.5" font-weight="500" font-family="ui-monospace,monospace" text-anchor="middle">-0.17</text>
+<rect x="681" y="154" width="80" height="38" rx="6" fill="#1b202c" stroke="#0f141e" stroke-width="1.2"><title>Lapatinib vs Type 2 Diabetes: Z=-0.67, d_c=0.008, p=0.3017</title></rect>
+<text x="721.0" y="177.0" fill="#d6deeb" font-size="11.5" font-weight="500" font-family="ui-monospace,monospace" text-anchor="middle">-0.67</text>
+<rect x="765" y="154" width="80" height="38" rx="6" fill="#1e3a2f" stroke="#0f141e" stroke-width="1.2"><title>Lapatinib vs Myelofibrosis / JAK-STAT: Z=-1.16, d_c=0.006, p=0.0500</title></rect>
+<text x="805.0" y="177.0" fill="#d6deeb" font-size="11.5" font-weight="500" font-family="ui-monospace,monospace" text-anchor="middle">-1.16</text>
+<text x="165" y="219.0" fill="#e2e8f0" font-size="11.5" font-weight="600" font-family="ui-monospace,monospace" text-anchor="end">Olaparib</text>
+<rect x="177" y="196" width="80" height="38" rx="6" fill="#1b202c" stroke="#0f141e" stroke-width="1.2"><title>Olaparib vs Chronic Myeloid Leukemia: Z=-0.97, d_c=0.008, p=0.1329</title></rect>
+<text x="217.0" y="219.0" fill="#d6deeb" font-size="11.5" font-weight="500" font-family="ui-monospace,monospace" text-anchor="middle">-0.97</text>
+<rect x="261" y="196" width="80" height="38" rx="6" fill="#1b202c" stroke="#0f141e" stroke-width="1.2"><title>Olaparib vs HER2+ Breast Cancer: Z=-0.31, d_c=0.007, p=0.4675</title></rect>
+<text x="301.0" y="219.0" fill="#d6deeb" font-size="11.5" font-weight="500" font-family="ui-monospace,monospace" text-anchor="middle">-0.31</text>
+<rect x="345" y="196" width="80" height="38" rx="6" fill="#1e3a2f" stroke="#f8fafc" stroke-width="2.2"><title>Olaparib vs BRCA-Deficient Ovarian/Breast: Z=-1.57, d_c=0.005, p=0.0030</title></rect>
+<text x="385.0" y="219.0" fill="#d6deeb" font-size="11.5" font-weight="700" font-family="ui-monospace,monospace" text-anchor="middle">-1.57</text>
+<rect x="429" y="196" width="80" height="38" rx="6" fill="#1b202c" stroke="#0f141e" stroke-width="1.2"><title>Olaparib vs BRAF-Mutant Melanoma: Z=-0.71, d_c=0.009, p=0.2627</title></rect>
+<text x="469.0" y="219.0" fill="#d6deeb" font-size="11.5" font-weight="500" font-family="ui-monospace,monospace" text-anchor="middle">-0.71</text>
+<rect x="513" y="196" width="80" height="38" rx="6" fill="#1b202c" stroke="#0f141e" stroke-width="1.2"><title>Olaparib vs Pulmonary Arterial Hypertension: Z=0.19, d_c=0.036, p=0.6573</title></rect>
+<text x="553.0" y="219.0" fill="#d6deeb" font-size="11.5" font-weight="500" font-family="ui-monospace,monospace" text-anchor="middle">+0.19</text>
+<rect x="597" y="196" width="80" height="38" rx="6" fill="#1b202c" stroke="#0f141e" stroke-width="1.2"><title>Olaparib vs Cardiovascular Inflammation: Z=-0.18, d_c=0.042, p=0.5514</title></rect>
+<text x="637.0" y="219.0" fill="#d6deeb" font-size="11.5" font-weight="500" font-family="ui-monospace,monospace" text-anchor="middle">-0.18</text>
+<rect x="681" y="196" width="80" height="38" rx="6" fill="#1b202c" stroke="#0f141e" stroke-width="1.2"><title>Olaparib vs Type 2 Diabetes: Z=-0.12, d_c=0.013, p=0.5265</title></rect>
+<text x="721.0" y="219.0" fill="#d6deeb" font-size="11.5" font-weight="500" font-family="ui-monospace,monospace" text-anchor="middle">-0.12</text>
+<rect x="765" y="196" width="80" height="38" rx="6" fill="#1b202c" stroke="#0f141e" stroke-width="1.2"><title>Olaparib vs Myelofibrosis / JAK-STAT: Z=-0.89, d_c=0.010, p=0.1808</title></rect>
+<text x="805.0" y="219.0" fill="#d6deeb" font-size="11.5" font-weight="500" font-family="ui-monospace,monospace" text-anchor="middle">-0.89</text>
+<text x="165" y="261.0" fill="#e2e8f0" font-size="11.5" font-weight="600" font-family="ui-monospace,monospace" text-anchor="end">Vemurafenib+Trametinib</text>
+<rect x="177" y="238" width="80" height="38" rx="6" fill="#1e3a2f" stroke="#0f141e" stroke-width="1.2"><title>Vemurafenib+Trametinib vs Chronic Myeloid Leukemia: Z=-1.59, d_c=0.004, p=0.0010</title></rect>
+<text x="217.0" y="261.0" fill="#d6deeb" font-size="11.5" font-weight="500" font-family="ui-monospace,monospace" text-anchor="middle">-1.59</text>
+<rect x="261" y="238" width="80" height="38" rx="6" fill="#1e3a2f" stroke="#0f141e" stroke-width="1.2"><title>Vemurafenib+Trametinib vs HER2+ Breast Cancer: Z=-1.65, d_c=0.003, p=0.0010</title></rect>
+<text x="301.0" y="261.0" fill="#d6deeb" font-size="11.5" font-weight="500" font-family="ui-monospace,monospace" text-anchor="middle">-1.65</text>
+<rect x="345" y="238" width="80" height="38" rx="6" fill="#1e3a2f" stroke="#0f141e" stroke-width="1.2"><title>Vemurafenib+Trametinib vs BRCA-Deficient Ovarian/Breast: Z=-1.33, d_c=0.005, p=0.0090</title></rect>
+<text x="385.0" y="261.0" fill="#d6deeb" font-size="11.5" font-weight="500" font-family="ui-monospace,monospace" text-anchor="middle">-1.33</text>
+<rect x="429" y="238" width="80" height="38" rx="6" fill="#1e3a2f" stroke="#f8fafc" stroke-width="2.2"><title>Vemurafenib+Trametinib vs BRAF-Mutant Melanoma: Z=-1.81, d_c=0.004, p=0.0010</title></rect>
+<text x="469.0" y="261.0" fill="#d6deeb" font-size="11.5" font-weight="700" font-family="ui-monospace,monospace" text-anchor="middle">-1.81</text>
+<rect x="513" y="238" width="80" height="38" rx="6" fill="#1b202c" stroke="#0f141e" stroke-width="1.2"><title>Vemurafenib+Trametinib vs Pulmonary Arterial Hypertension: Z=0.03, d_c=0.032, p=0.5804</title></rect>
+<text x="553.0" y="261.0" fill="#d6deeb" font-size="11.5" font-weight="500" font-family="ui-monospace,monospace" text-anchor="middle">+0.03</text>
+<rect x="597" y="238" width="80" height="38" rx="6" fill="#1b202c" stroke="#0f141e" stroke-width="1.2"><title>Vemurafenib+Trametinib vs Cardiovascular Inflammation: Z=-0.17, d_c=0.040, p=0.4705</title></rect>
+<text x="637.0" y="261.0" fill="#d6deeb" font-size="11.5" font-weight="500" font-family="ui-monospace,monospace" text-anchor="middle">-0.17</text>
+<rect x="681" y="238" width="80" height="38" rx="6" fill="#1b202c" stroke="#0f141e" stroke-width="1.2"><title>Vemurafenib+Trametinib vs Type 2 Diabetes: Z=-0.61, d_c=0.010, p=0.3117</title></rect>
+<text x="721.0" y="261.0" fill="#d6deeb" font-size="11.5" font-weight="500" font-family="ui-monospace,monospace" text-anchor="middle">-0.61</text>
+<rect x="765" y="238" width="80" height="38" rx="6" fill="#1e3a2f" stroke="#0f141e" stroke-width="1.2"><title>Vemurafenib+Trametinib vs Myelofibrosis / JAK-STAT: Z=-1.01, d_c=0.008, p=0.1009</title></rect>
+<text x="805.0" y="261.0" fill="#d6deeb" font-size="11.5" font-weight="500" font-family="ui-monospace,monospace" text-anchor="middle">-1.01</text>
+<text x="165" y="303.0" fill="#e2e8f0" font-size="11.5" font-weight="600" font-family="ui-monospace,monospace" text-anchor="end">Sildenafil</text>
+<rect x="177" y="280" width="80" height="38" rx="6" fill="#3b1f2b" stroke="#0f141e" stroke-width="1.2"><title>Sildenafil vs Chronic Myeloid Leukemia: Z=0.94, d_c=0.091, p=0.8781</title></rect>
+<text x="217.0" y="303.0" fill="#d6deeb" font-size="11.5" font-weight="500" font-family="ui-monospace,monospace" text-anchor="middle">+0.94</text>
+<rect x="261" y="280" width="80" height="38" rx="6" fill="#3b1f2b" stroke="#0f141e" stroke-width="1.2"><title>Sildenafil vs HER2+ Breast Cancer: Z=1.03, d_c=0.090, p=0.8811</title></rect>
+<text x="301.0" y="303.0" fill="#d6deeb" font-size="11.5" font-weight="500" font-family="ui-monospace,monospace" text-anchor="middle">+1.03</text>
+<rect x="345" y="280" width="80" height="38" rx="6" fill="#3b1f2b" stroke="#0f141e" stroke-width="1.2"><title>Sildenafil vs BRCA-Deficient Ovarian/Breast: Z=1.02, d_c=0.092, p=0.8911</title></rect>
+<text x="385.0" y="303.0" fill="#d6deeb" font-size="11.5" font-weight="500" font-family="ui-monospace,monospace" text-anchor="middle">+1.02</text>
+<rect x="429" y="280" width="80" height="38" rx="6" fill="#3b1f2b" stroke="#0f141e" stroke-width="1.2"><title>Sildenafil vs BRAF-Mutant Melanoma: Z=0.88, d_c=0.094, p=0.8761</title></rect>
+<text x="469.0" y="303.0" fill="#d6deeb" font-size="11.5" font-weight="500" font-family="ui-monospace,monospace" text-anchor="middle">+0.88</text>
+<rect x="513" y="280" width="80" height="38" rx="6" fill="#3b1f2b" stroke="#f8fafc" stroke-width="2.2"><title>Sildenafil vs Pulmonary Arterial Hypertension: Z=0.55, d_c=0.096, p=0.8262</title></rect>
+<text x="553.0" y="303.0" fill="#d6deeb" font-size="11.5" font-weight="700" font-family="ui-monospace,monospace" text-anchor="middle">+0.55</text>
+<rect x="597" y="280" width="80" height="38" rx="6" fill="#1b202c" stroke="#0f141e" stroke-width="1.2"><title>Sildenafil vs Cardiovascular Inflammation: Z=0.08, d_c=0.126, p=0.8641</title></rect>
+<text x="637.0" y="303.0" fill="#d6deeb" font-size="11.5" font-weight="500" font-family="ui-monospace,monospace" text-anchor="middle">+0.08</text>
+<rect x="681" y="280" width="80" height="38" rx="6" fill="#3b1f2b" stroke="#0f141e" stroke-width="1.2"><title>Sildenafil vs Type 2 Diabetes: Z=1.00, d_c=0.096, p=0.8911</title></rect>
+<text x="721.0" y="303.0" fill="#d6deeb" font-size="11.5" font-weight="500" font-family="ui-monospace,monospace" text-anchor="middle">+1.00</text>
+<rect x="765" y="280" width="80" height="38" rx="6" fill="#3b1f2b" stroke="#0f141e" stroke-width="1.2"><title>Sildenafil vs Myelofibrosis / JAK-STAT: Z=0.81, d_c=0.093, p=0.8641</title></rect>
+<text x="805.0" y="303.0" fill="#d6deeb" font-size="11.5" font-weight="500" font-family="ui-monospace,monospace" text-anchor="middle">+0.81</text>
+<text x="165" y="345.0" fill="#e2e8f0" font-size="11.5" font-weight="600" font-family="ui-monospace,monospace" text-anchor="end">Aspirin+Celecoxib</text>
+<rect x="177" y="322" width="80" height="38" rx="6" fill="#3b1f2b" stroke="#0f141e" stroke-width="1.2"><title>Aspirin+Celecoxib vs Chronic Myeloid Leukemia: Z=1.83, d_c=0.026, p=0.9491</title></rect>
+<text x="217.0" y="345.0" fill="#d6deeb" font-size="11.5" font-weight="500" font-family="ui-monospace,monospace" text-anchor="middle">+1.83</text>
+<rect x="261" y="322" width="80" height="38" rx="6" fill="#3b1f2b" stroke="#0f141e" stroke-width="1.2"><title>Aspirin+Celecoxib vs HER2+ Breast Cancer: Z=3.91, d_c=0.025, p=0.9820</title></rect>
+<text x="301.0" y="345.0" fill="#d6deeb" font-size="11.5" font-weight="500" font-family="ui-monospace,monospace" text-anchor="middle">+3.91</text>
+<rect x="345" y="322" width="80" height="38" rx="6" fill="#3b1f2b" stroke="#0f141e" stroke-width="1.2"><title>Aspirin+Celecoxib vs BRCA-Deficient Ovarian/Breast: Z=2.98, d_c=0.027, p=0.9770</title></rect>
+<text x="385.0" y="345.0" fill="#d6deeb" font-size="11.5" font-weight="500" font-family="ui-monospace,monospace" text-anchor="middle">+2.98</text>
+<rect x="429" y="322" width="80" height="38" rx="6" fill="#3b1f2b" stroke="#0f141e" stroke-width="1.2"><title>Aspirin+Celecoxib vs BRAF-Mutant Melanoma: Z=2.32, d_c=0.028, p=0.9670</title></rect>
+<text x="469.0" y="345.0" fill="#d6deeb" font-size="11.5" font-weight="500" font-family="ui-monospace,monospace" text-anchor="middle">+2.32</text>
+<rect x="513" y="322" width="80" height="38" rx="6" fill="#3b1f2b" stroke="#0f141e" stroke-width="1.2"><title>Aspirin+Celecoxib vs Pulmonary Arterial Hypertension: Z=1.48, d_c=0.054, p=0.9231</title></rect>
+<text x="553.0" y="345.0" fill="#d6deeb" font-size="11.5" font-weight="500" font-family="ui-monospace,monospace" text-anchor="middle">+1.48</text>
+<rect x="597" y="322" width="80" height="38" rx="6" fill="#1b202c" stroke="#f8fafc" stroke-width="2.2"><title>Aspirin+Celecoxib vs Cardiovascular Inflammation: Z=-0.22, d_c=0.035, p=0.2877</title></rect>
+<text x="637.0" y="345.0" fill="#d6deeb" font-size="11.5" font-weight="700" font-family="ui-monospace,monospace" text-anchor="middle">-0.22</text>
+<rect x="681" y="322" width="80" height="38" rx="6" fill="#3b1f2b" stroke="#0f141e" stroke-width="1.2"><title>Aspirin+Celecoxib vs Type 2 Diabetes: Z=3.06, d_c=0.031, p=0.9870</title></rect>
+<text x="721.0" y="345.0" fill="#d6deeb" font-size="11.5" font-weight="500" font-family="ui-monospace,monospace" text-anchor="middle">+3.06</text>
+<rect x="765" y="322" width="80" height="38" rx="6" fill="#3b1f2b" stroke="#0f141e" stroke-width="1.2"><title>Aspirin+Celecoxib vs Myelofibrosis / JAK-STAT: Z=2.07, d_c=0.029, p=0.9630</title></rect>
+<text x="805.0" y="345.0" fill="#d6deeb" font-size="11.5" font-weight="500" font-family="ui-monospace,monospace" text-anchor="middle">+2.07</text>
+<text x="165" y="387.0" fill="#e2e8f0" font-size="11.5" font-weight="600" font-family="ui-monospace,monospace" text-anchor="end">Metformin</text>
+<rect x="177" y="364" width="80" height="38" rx="6" fill="#1e3a2f" stroke="#0f141e" stroke-width="1.2"><title>Metformin vs Chronic Myeloid Leukemia: Z=-1.32, d_c=0.005, p=0.0050</title></rect>
+<text x="217.0" y="387.0" fill="#d6deeb" font-size="11.5" font-weight="500" font-family="ui-monospace,monospace" text-anchor="middle">-1.32</text>
+<rect x="261" y="364" width="80" height="38" rx="6" fill="#4ade80" stroke="#0f141e" stroke-width="1.2"><title>Metformin vs HER2+ Breast Cancer: Z=-2.06, d_c=0.003, p=0.0020</title></rect>
+<text x="301.0" y="387.0" fill="#06130d" font-size="11.5" font-weight="700" font-family="ui-monospace,monospace" text-anchor="middle">-2.06</text>
+<rect x="345" y="364" width="80" height="38" rx="6" fill="#1e3a2f" stroke="#0f141e" stroke-width="1.2"><title>Metformin vs BRCA-Deficient Ovarian/Breast: Z=-1.29, d_c=0.005, p=0.0200</title></rect>
+<text x="385.0" y="387.0" fill="#d6deeb" font-size="11.5" font-weight="500" font-family="ui-monospace,monospace" text-anchor="middle">-1.29</text>
+<rect x="429" y="364" width="80" height="38" rx="6" fill="#1e3a2f" stroke="#0f141e" stroke-width="1.2"><title>Metformin vs BRAF-Mutant Melanoma: Z=-1.12, d_c=0.006, p=0.0669</title></rect>
+<text x="469.0" y="387.0" fill="#d6deeb" font-size="11.5" font-weight="500" font-family="ui-monospace,monospace" text-anchor="middle">-1.12</text>
+<rect x="513" y="364" width="80" height="38" rx="6" fill="#1b202c" stroke="#0f141e" stroke-width="1.2"><title>Metformin vs Pulmonary Arterial Hypertension: Z=-0.01, d_c=0.031, p=0.5524</title></rect>
+<text x="553.0" y="387.0" fill="#d6deeb" font-size="11.5" font-weight="500" font-family="ui-monospace,monospace" text-anchor="middle">-0.01</text>
+<rect x="597" y="364" width="80" height="38" rx="6" fill="#1b202c" stroke="#0f141e" stroke-width="1.2"><title>Metformin vs Cardiovascular Inflammation: Z=-0.15, d_c=0.040, p=0.5375</title></rect>
+<text x="637.0" y="387.0" fill="#d6deeb" font-size="11.5" font-weight="500" font-family="ui-monospace,monospace" text-anchor="middle">-0.15</text>
+<rect x="681" y="364" width="80" height="38" rx="6" fill="#1e3a2f" stroke="#f8fafc" stroke-width="2.2"><title>Metformin vs Type 2 Diabetes: Z=-1.21, d_c=0.007, p=0.0669</title></rect>
+<text x="721.0" y="387.0" fill="#d6deeb" font-size="11.5" font-weight="700" font-family="ui-monospace,monospace" text-anchor="middle">-1.21</text>
+<rect x="765" y="364" width="80" height="38" rx="6" fill="#1b202c" stroke="#0f141e" stroke-width="1.2"><title>Metformin vs Myelofibrosis / JAK-STAT: Z=-0.90, d_c=0.008, p=0.1678</title></rect>
+<text x="805.0" y="387.0" fill="#d6deeb" font-size="11.5" font-weight="500" font-family="ui-monospace,monospace" text-anchor="middle">-0.90</text>
+<text x="165" y="429.0" fill="#e2e8f0" font-size="11.5" font-weight="600" font-family="ui-monospace,monospace" text-anchor="end">Ruxolitinib</text>
+<rect x="177" y="406" width="80" height="38" rx="6" fill="#1e3a2f" stroke="#0f141e" stroke-width="1.2"><title>Ruxolitinib vs Chronic Myeloid Leukemia: Z=-1.61, d_c=0.003, p=0.0010</title></rect>
+<text x="217.0" y="429.0" fill="#d6deeb" font-size="11.5" font-weight="500" font-family="ui-monospace,monospace" text-anchor="middle">-1.61</text>
+<rect x="261" y="406" width="80" height="38" rx="6" fill="#1e3a2f" stroke="#0f141e" stroke-width="1.2"><title>Ruxolitinib vs HER2+ Breast Cancer: Z=-1.46, d_c=0.004, p=0.0380</title></rect>
+<text x="301.0" y="429.0" fill="#d6deeb" font-size="11.5" font-weight="500" font-family="ui-monospace,monospace" text-anchor="middle">-1.46</text>
+<rect x="345" y="406" width="80" height="38" rx="6" fill="#1e3a2f" stroke="#0f141e" stroke-width="1.2"><title>Ruxolitinib vs BRCA-Deficient Ovarian/Breast: Z=-1.17, d_c=0.005, p=0.0450</title></rect>
+<text x="385.0" y="429.0" fill="#d6deeb" font-size="11.5" font-weight="500" font-family="ui-monospace,monospace" text-anchor="middle">-1.17</text>
+<rect x="429" y="406" width="80" height="38" rx="6" fill="#1b202c" stroke="#0f141e" stroke-width="1.2"><title>Ruxolitinib vs BRAF-Mutant Melanoma: Z=-0.90, d_c=0.007, p=0.1548</title></rect>
+<text x="469.0" y="429.0" fill="#d6deeb" font-size="11.5" font-weight="500" font-family="ui-monospace,monospace" text-anchor="middle">-0.90</text>
+<rect x="513" y="406" width="80" height="38" rx="6" fill="#1b202c" stroke="#0f141e" stroke-width="1.2"><title>Ruxolitinib vs Pulmonary Arterial Hypertension: Z=0.08, d_c=0.033, p=0.6084</title></rect>
+<text x="553.0" y="429.0" fill="#d6deeb" font-size="11.5" font-weight="500" font-family="ui-monospace,monospace" text-anchor="middle">+0.08</text>
+<rect x="597" y="406" width="80" height="38" rx="6" fill="#1b202c" stroke="#0f141e" stroke-width="1.2"><title>Ruxolitinib vs Cardiovascular Inflammation: Z=-0.17, d_c=0.039, p=0.4735</title></rect>
+<text x="637.0" y="429.0" fill="#d6deeb" font-size="11.5" font-weight="500" font-family="ui-monospace,monospace" text-anchor="middle">-0.17</text>
+<rect x="681" y="406" width="80" height="38" rx="6" fill="#1b202c" stroke="#0f141e" stroke-width="1.2"><title>Ruxolitinib vs Type 2 Diabetes: Z=-0.54, d_c=0.010, p=0.3716</title></rect>
+<text x="721.0" y="429.0" fill="#d6deeb" font-size="11.5" font-weight="500" font-family="ui-monospace,monospace" text-anchor="middle">-0.54</text>
+<rect x="765" y="406" width="80" height="38" rx="6" fill="#1e3a2f" stroke="#f8fafc" stroke-width="2.2"><title>Ruxolitinib vs Myelofibrosis / JAK-STAT: Z=-1.76, d_c=0.004, p=0.0010</title></rect>
+<text x="805.0" y="429.0" fill="#d6deeb" font-size="11.5" font-weight="700" font-family="ui-monospace,monospace" text-anchor="middle">-1.76</text>
+</svg>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <h3>Top Off-Diagonal Repurposing Signals (Z ≤ −2.0)</h3>
+      <p class="muted">Statistically close cross-indication drug–disease pairs emerging from shared signaling modules.</p>
+      <table><thead><tr><th>Drug</th><th>Disease Module</th><th class="num">Z-Score</th><th class="num">d_c</th><th class="num">p-val</th></tr></thead>
+      <tbody><tr><td><strong>Imatinib</strong></td><td>HER2+ Breast Cancer</td><td class="num pos">-2.30</td><td class="num">0.003</td><td class="num">0.0020</td></tr><tr><td><strong>Metformin</strong></td><td>HER2+ Breast Cancer</td><td class="num pos">-2.06</td><td class="num">0.003</td><td class="num">0.0020</td></tr></tbody></table>
+    </div>
+    <div class="card">
+      <h3>Top Human Signaling Bottlenecks (Parallel Brandes, τ=0.50)</h3>
+      <p class="muted">Computed across all 16,201 human proteins in 6452.2 ms via <code>bpath_query_sparse_ws</code>.</p>
+      <table><thead><tr><th class="num">Rank</th><th>Protein</th><th class="num">Degree</th><th class="num">Betweenness</th></tr></thead>
+      <tbody><tr><td class="num">#1</td><td><code>TP53</code></td><td class="num">766</td><td class="num">25,388,620.4</td></tr><tr><td class="num">#2</td><td><code>SRC</code></td><td class="num">407</td><td class="num">23,471,971.6</td></tr><tr><td class="num">#3</td><td><code>CTNNB1</code></td><td class="num">465</td><td class="num">20,042,576.8</td></tr><tr><td class="num">#4</td><td><code>HSP90AA1</code></td><td class="num">360</td><td class="num">19,776,760.5</td></tr><tr><td class="num">#5</td><td><code>MDM2</code></td><td class="num">192</td><td class="num">15,230,537.4</td></tr><tr><td class="num">#6</td><td><code>EP300</code></td><td class="num">390</td><td class="num">14,826,280.4</td></tr><tr><td class="num">#7</td><td><code>AKT1</code></td><td class="num">435</td><td class="num">9,037,337.6</td></tr><tr><td class="num">#8</td><td><code>BRCA1</code></td><td class="num">373</td><td class="num">8,329,422.4</td></tr><tr><td class="num">#9</td><td><code>ESR1</code></td><td class="num">256</td><td class="num">7,981,826.6</td></tr><tr><td class="num">#10</td><td><code>UBC</code></td><td class="num">398</td><td class="num">7,742,689.1</td></tr><tr><td class="num">#11</td><td><code>ARRB2</code></td><td class="num">140</td><td class="num">7,320,781.5</td></tr><tr><td class="num">#12</td><td><code>RPL5</code></td><td class="num">375</td><td class="num">6,726,406.7</td></tr></tbody></table>
+    </div>
+  </div>
+
+  <h2>2. In-Silico Perturbation, Escape Pathways &amp; Synthetic Lethality Screening</h2>
+  <div class="card"><h3>MAPK / RTKs Resistance &amp; Bypass (Melanoma / Colorectal)</h3><p class="muted">153 dual knockouts + 18 single knockouts screened in <strong>59.2 ms</strong> (confidence cutoff τ=0.4).</p><div class="callout"><strong>In-Silico Bypass / Escape Route (target <code>MAPK1</code>, knocking out <code>ESR1</code>):</strong><br/>Baseline ML path: <code>IGF1R → ESR1 → JUN → MAPK1</code> (p=0.996)<br/>Escape path after knockout: <code>EGFR → HSP90AA1 → TP53 → MAPK1</code> (p=0.996)</div><table><thead><tr><th>Target Pair</th><th class="num">Δ(u)</th><th class="num">Δ(v)</th><th class="num">Δ(u,v)</th><th class="num">Synergy Σ</th><th class="num">Effectors Reached</th></tr></thead><tbody><tr><td><code>MAP2K1 + SRC</code></td><td class="num">0.000</td><td class="num">0.000</td><td class="num">0.001</td><td class="num pos">+0.000</td><td class="num">5/5</td></tr><tr><td><code>KRAS + HRAS</code></td><td class="num">0.000</td><td class="num">0.000</td><td class="num">0.000</td><td class="num pos">+0.000</td><td class="num">5/5</td></tr><tr><td><code>BRAF + RAF1</code></td><td class="num">0.000</td><td class="num">0.000</td><td class="num">0.000</td><td class="num pos">+0.000</td><td class="num">5/5</td></tr><tr><td><code>KRAS + MAP2K1</code></td><td class="num">0.000</td><td class="num">0.000</td><td class="num">0.000</td><td class="num pos">+0.000</td><td class="num">5/5</td></tr><tr><td><code>HRAS + MAP2K1</code></td><td class="num">0.000</td><td class="num">0.000</td><td class="num">0.000</td><td class="num pos">+0.000</td><td class="num">5/5</td></tr><tr><td><code>RAF1 + MAP2K1</code></td><td class="num">0.000</td><td class="num">0.000</td><td class="num">0.000</td><td class="num pos">+0.000</td><td class="num">5/5</td></tr><tr><td><code>BRAF + MAP2K1</code></td><td class="num">0.000</td><td class="num">0.000</td><td class="num">0.000</td><td class="num pos">+0.000</td><td class="num">5/5</td></tr><tr><td><code>NRAS + MAP2K1</code></td><td class="num">0.000</td><td class="num">0.000</td><td class="num">0.000</td><td class="num pos">+0.000</td><td class="num">5/5</td></tr></tbody></table></div><div class="card"><h3>DNA Damage Repair &amp; Synthetic Lethality (HR / BER)</h3><p class="muted">120 dual knockouts + 16 single knockouts screened in <strong>45.7 ms</strong> (confidence cutoff τ=0.4).</p><div class="callout"><strong>In-Silico Bypass / Escape Route (target <code>RAD51</code>, knocking out <code>BARD1</code>):</strong><br/>Baseline ML path: <code>MRE11 → BARD1 → RAD51</code> (p=0.998)<br/>Escape path after knockout: <code>ATM → BRCA1 → RAD51</code> (p=0.998)</div><table><thead><tr><th>Target Pair</th><th class="num">Δ(u)</th><th class="num">Δ(v)</th><th class="num">Δ(u,v)</th><th class="num">Synergy Σ</th><th class="num">Effectors Reached</th></tr></thead><tbody><tr><td><code>XRCC5 + XRCC6</code></td><td class="num">0.000</td><td class="num">0.000</td><td class="num">0.001</td><td class="num pos">+0.000</td><td class="num">5/5</td></tr><tr><td><code>XRCC1 + PCNA</code></td><td class="num">0.001</td><td class="num">0.000</td><td class="num">0.001</td><td class="num pos">+0.000</td><td class="num">5/5</td></tr><tr><td><code>PARP2 + XRCC1</code></td><td class="num">0.000</td><td class="num">0.001</td><td class="num">0.001</td><td class="num pos">+0.000</td><td class="num">5/5</td></tr><tr><td><code>XRCC1 + TP53BP1</code></td><td class="num">0.001</td><td class="num">0.000</td><td class="num">0.001</td><td class="num pos">+0.000</td><td class="num">5/5</td></tr><tr><td><code>XRCC1 + RPA1</code></td><td class="num">0.001</td><td class="num">0.000</td><td class="num">0.001</td><td class="num pos">+0.000</td><td class="num">5/5</td></tr><tr><td><code>XRCC1 + XRCC6</code></td><td class="num">0.001</td><td class="num">0.000</td><td class="num">0.001</td><td class="num pos">+0.000</td><td class="num">5/5</td></tr><tr><td><code>XRCC1 + PALB2</code></td><td class="num">0.001</td><td class="num">0.000</td><td class="num">0.001</td><td class="num pos">+0.000</td><td class="num">5/5</td></tr><tr><td><code>XRCC1 + PRKDC</code></td><td class="num">0.001</td><td class="num">0.000</td><td class="num">0.001</td><td class="num pos">+0.000</td><td class="num">5/5</td></tr></tbody></table></div>
+
+  <footer>Generated automatically from verified C99 runs (<code>results/string_v12_results.json</code>) · Zero external CDNs · Research software — not medical advice.</footer>
+</div></body></html>

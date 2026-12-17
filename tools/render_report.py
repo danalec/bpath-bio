@@ -1,0 +1,213 @@
+#!/usr/bin/env python3
+"""Render a self-contained, zero-CDN interactive HTML report from STRING v12 results."""
+
+from __future__ import annotations
+
+import html
+import json
+import pathlib
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+IN_JSON = ROOT / "results" / "string_v12_results.json"
+OUT_HTML = ROOT / "results" / "bpath_bio_report.html"
+
+
+def z_color(z: float) -> str:
+    if z <= -5.0:
+        return "#10b981"
+    if z <= -3.0:
+        return "#22c55e"
+    if z <= -2.0:
+        return "#4ade80"
+    if z <= -1.0:
+        return "#1e3a2f"
+    if z <= 0.5:
+        return "#1b202c"
+    return "#3b1f2b"
+
+
+def z_text_color(z: float) -> str:
+    return "#06130d" if z <= -2.0 else "#d6deeb"
+
+
+def render() -> int:
+    if not IN_JSON.exists():
+        raise SystemExit(f"Missing {IN_JSON}; run tools/bench_bio.py first.")
+    d = json.loads(IN_JSON.read_text(encoding="utf-8"))
+    g = d["graph"]
+    dr = d["drug_repurposing"]
+    drugs = [x["name"] for x in dr["drugs"]]
+    diseases = [x["name"] for x in dr["diseases"]]
+    cell_map = {(c["drug"], c["disease"]): c for c in dr["matrix"]}
+
+    # Build 8x8 SVG heatmap
+    cw, ch = 84, 42
+    left_m, top_m = 175, 110
+    svg_w = left_m + len(diseases) * cw + 24
+    svg_h = top_m + len(drugs) * ch + 28
+    svg_parts = [
+        f'<svg viewBox="0 0 {svg_w} {svg_h}" width="100%" style="max-width:{svg_w}px;display:block;margin:0 auto" xmlns="http://www.w3.org/2000/svg">'
+    ]
+    for j, dis in enumerate(diseases):
+        x = left_m + j * cw + cw / 2
+        y = top_m - 12
+        short = dis if len(dis) <= 22 else dis[:21] + "…"
+        svg_parts.append(
+            f'<text x="{x:.1f}" y="{y:.1f}" fill="#9fb0c8" font-size="10.5" font-family="ui-monospace,monospace" '
+            f'text-anchor="start" transform="rotate(-32 {x:.1f} {y:.1f})">{html.escape(short)}</text>'
+        )
+    for i, drug in enumerate(drugs):
+        y = top_m + i * ch
+        svg_parts.append(
+            f'<text x="{left_m - 10}" y="{y + ch/2 + 4:.1f}" fill="#e2e8f0" font-size="11.5" font-weight="600" '
+            f'font-family="ui-monospace,monospace" text-anchor="end">{html.escape(drug)}</text>'
+        )
+        for j, dis in enumerate(diseases):
+            c = cell_map[(drug, dis)]
+            x = left_m + j * cw
+            z = c["z_score"]
+            is_diag = (i == j)
+            stroke = "#f8fafc" if is_diag else "#0f141e"
+            sw = "2.2" if is_diag else "1.2"
+            svg_parts.append(
+                f'<rect x="{x+2}" y="{y+2}" width="{cw-4}" height="{ch-4}" rx="6" '
+                f'fill="{z_color(z)}" stroke="{stroke}" stroke-width="{sw}">'
+                f'<title>{html.escape(drug)} vs {html.escape(dis)}: Z={z:.2f}, d_c={c["d_c"]:.3f}, p={c["p_value"]:.4f}</title></rect>'
+            )
+            svg_parts.append(
+                f'<text x="{x + cw/2:.1f}" y="{y + ch/2 + 4:.1f}" fill="{z_text_color(z)}" '
+                f'font-size="11.5" font-weight="{"700" if is_diag or z <= -2.0 else "500"}" '
+                f'font-family="ui-monospace,monospace" text-anchor="middle">{z:+.2f}</text>'
+            )
+    svg_parts.append("</svg>")
+    heatmap_svg = "\n".join(svg_parts)
+
+    # Synthetic lethality sections
+    sl_blocks = []
+    for panel in d["synthetic_lethality"]:
+        rows = []
+        for p in panel["top_pairs"][:8]:
+            rows.append(
+                f'<tr><td><code>{html.escape(p["u"])} + {html.escape(p["v"])}</code></td>'
+                f'<td class="num">{p["delta_u"]:.3f}</td>'
+                f'<td class="num">{p["delta_v"]:.3f}</td>'
+                f'<td class="num">{p["delta_uv"]:.3f}</td>'
+                f'<td class="num pos">{p["synergy"]:+.3f}</td>'
+                f'<td class="num">{p["ko_reached"]}/{panel["num_effectors"]}</td></tr>'
+            )
+        bp_html = ""
+        if "bypass" in panel:
+            bp = panel["bypass"]
+            bpath_str = " → ".join(bp["base_path"]) if bp["base_path"] else "—"
+            epath_str = " → ".join(bp["escape_path"]) if bp["escape_path"] else "severed"
+            bp_html = (
+                f'<div class="callout"><strong>In-Silico Bypass / Escape Route (target <code>{html.escape(bp["dst"])}</code>, '
+                f'knocking out <code>{html.escape(bp["knocked_out"])}</code>):</strong><br/>'
+                f'Baseline ML path: <code>{html.escape(bpath_str)}</code> (p={bp["base_prob"]:.3f})<br/>'
+                f'Escape path after knockout: <code>{html.escape(epath_str)}</code> (p={bp["escape_prob"]:.3f})</div>'
+            )
+        sl_blocks.append(
+            f'<div class="card"><h3>{html.escape(panel["panel_name"])}</h3>'
+            f'<p class="muted">{panel["num_pairs"]} dual knockouts + {panel["num_candidates"]} single knockouts screened in '
+            f'<strong>{panel["ms"]:.1f} ms</strong> (confidence cutoff τ={panel["min_confidence"]}).</p>'
+            f'{bp_html}'
+            f'<table><thead><tr><th>Target Pair</th><th class="num">Δ(u)</th><th class="num">Δ(v)</th>'
+            f'<th class="num">Δ(u,v)</th><th class="num">Synergy Σ</th><th class="num">Effectors Reached</th></tr></thead>'
+            f'<tbody>{"".join(rows)}</tbody></table></div>'
+        )
+
+    # Betweenness bottlenecks table
+    bc_rows = []
+    for row in d["betweenness_local_tau050"]["top_bottlenecks"][:12]:
+        bc_rows.append(
+            f'<tr><td class="num">#{row["rank"]}</td><td><code>{html.escape(row["gene"])}</code></td>'
+            f'<td class="num">{row["degree"]}</td><td class="num">{row["betweenness"]:,.1f}</td></tr>'
+        )
+
+    # Off-diagonal repurposing candidates
+    rep_rows = []
+    for c in dr["top_off_diagonal_candidates"][:8]:
+        rep_rows.append(
+            f'<tr><td><strong>{html.escape(c["drug"])}</strong></td>'
+            f'<td>{html.escape(c["disease"])}</td>'
+            f'<td class="num pos">{c["z_score"]:+.2f}</td>'
+            f'<td class="num">{c["d_c"]:.3f}</td>'
+            f'<td class="num">{c["p_value"]:.4f}</td></tr>'
+        )
+
+    page = f"""<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>bpath-bio — Real Human STRING v12 Network Medicine Report</title>
+<style>
+  :root {{ --bg:#0b0e14; --card:#121722; --bd:#222b3d; --fg:#e5ecf6; --mut:#8fa0b8; --acc:#34d399; --blu:#60a5fa; --vio:#c084fc; }}
+  * {{ box-sizing:border-box; }}
+  body {{ margin:0; padding:28px 20px 64px; background:var(--bg); color:var(--fg); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; line-height:1.5; }}
+  .wrap {{ max-width:1120px; margin:0 auto; }}
+  h1 {{ margin:0 0 8px; font-size:30px; letter-spacing:-0.02em; }}
+  h2 {{ margin:32px 0 12px; font-size:20px; border-bottom:1px solid var(--bd); padding-bottom:6px; }}
+  h3 {{ margin:0 0 8px; font-size:16px; color:#f1f5f9; }}
+  .muted {{ color:var(--mut); font-size:13.5px; margin:0 0 14px; }}
+  .kpis {{ display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:12px; margin:20px 0 28px; }}
+  .kpi {{ background:var(--card); border:1px solid var(--bd); border-radius:10px; padding:14px 16px; }}
+  .kpi .v {{ font-family:ui-monospace,monospace; font-size:24px; font-weight:700; color:var(--acc); }}
+  .kpi .v.b {{ color:var(--blu); }}
+  .kpi .v.p {{ color:var(--vio); }}
+  .kpi .l {{ font-size:12.5px; font-weight:600; margin-top:4px; }}
+  .kpi .s {{ font-family:ui-monospace,monospace; font-size:11px; color:var(--mut); margin-top:2px; }}
+  .card {{ background:var(--card); border:1px solid var(--bd); border-radius:12px; padding:18px 20px; margin-bottom:18px; }}
+  .callout {{ background:#0e1c19; border:1px solid #1e4d3d; border-radius:8px; padding:10px 14px; font-size:13px; margin:10px 0 14px; }}
+  code {{ font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; background:rgba(255,255,255,0.06); padding:1px 5px; border-radius:4px; font-size:12.5px; }}
+  table {{ width:100%; border-collapse:collapse; font-size:13px; }}
+  th, td {{ padding:8px 10px; border-bottom:1px solid var(--bd); text-align:left; }}
+  th {{ color:var(--mut); font-weight:600; font-size:11.5px; text-transform:uppercase; letter-spacing:0.04em; }}
+  .num {{ text-align:right; font-family:ui-monospace,monospace; }}
+  .pos {{ color:var(--acc); font-weight:700; }}
+  .grid2 {{ display:grid; grid-template-columns:repeat(auto-fit,minmax(460px,1fr)); gap:16px; }}
+  footer {{ margin-top:36px; font-size:12px; color:var(--mut); text-align:center; }}
+</style></head><body>
+<div class="wrap">
+  <h1>bpath-bio — Human Interactome Network Medicine Report</h1>
+  <p class="muted">Real STRING v12 Human PPI ({g['proteins']:,} proteins, {g['undirected_edges']:,} undirected high-confidence interactions, {g['directed_arcs']:,} directed CSR arcs; weights <code>-ln(p)</code>) · Powered by <code>danalec/bpath</code> (Apache-2.0) · 9 Lean 4 theorems (zero <code>sorry</code>)</p>
+
+  <div class="kpis">
+    <div class="kpi"><div class="v">{dr['auroc']:.3f}</div><div class="l">FDA Panel AUROC</div><div class="s">Known median Z={dr['median_known_z']:+.2f} vs off {dr['median_off_z']:+.2f}</div></div>
+    <div class="kpi"><div class="v b">{dr['speedup_mt_vs_python']:,.0f}×</div><div class="l">vs. Python heapq</div><div class="s">{dr['total_ms_bpath_mt']/1000:.2f}s for 64,064 runs ({d['hardware']['threads']}T)</div></div>
+    <div class="kpi"><div class="v">{dr['speedup_1t_vs_heap']:.2f}×</div><div class="l">bpath vs. 4-ary Heap (1T)</div><div class="s">{dr['ms_per_call_bpath_1t']:.3f} ms vs {dr['ms_per_call_heap_1t']:.3f} ms/call</div></div>
+    <div class="kpi"><div class="v p">{d['betweenness_local_tau050']['ms']/1000:.2f}s</div><div class="l">All-{d['betweenness_local_tau050']['sources_evaluated']:,} Brandes</div><div class="s">Exact parallel τ=0.50 bottlenecks</div></div>
+  </div>
+
+  <h2>1. 8×8 FDA Drug–Disease Network Proximity (64,000 Degree-Preserving Permutations)</h2>
+  <div class="card">
+    <p class="muted">White-bordered cells are the 8 known FDA-approved clinical indications. Lower (more negative) Z-score indicates closer maximum-likelihood signaling proximity on the real human STRING v12 interactome.</p>
+    {heatmap_svg}
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <h3>Top Off-Diagonal Repurposing Signals (Z ≤ −2.0)</h3>
+      <p class="muted">Statistically close cross-indication drug–disease pairs emerging from shared signaling modules.</p>
+      <table><thead><tr><th>Drug</th><th>Disease Module</th><th class="num">Z-Score</th><th class="num">d_c</th><th class="num">p-val</th></tr></thead>
+      <tbody>{"".join(rep_rows) or '<tr><td colspan="5" class="muted">None below Z = -2.0</td></tr>'}</tbody></table>
+    </div>
+    <div class="card">
+      <h3>Top Human Signaling Bottlenecks (Parallel Brandes, τ=0.50)</h3>
+      <p class="muted">Computed across all {d['betweenness_local_tau050']['sources_evaluated']:,} human proteins in {d['betweenness_local_tau050']['ms']:.1f} ms via <code>bpath_query_sparse_ws</code>.</p>
+      <table><thead><tr><th class="num">Rank</th><th>Protein</th><th class="num">Degree</th><th class="num">Betweenness</th></tr></thead>
+      <tbody>{"".join(bc_rows)}</tbody></table>
+    </div>
+  </div>
+
+  <h2>2. In-Silico Perturbation, Escape Pathways &amp; Synthetic Lethality Screening</h2>
+  {"".join(sl_blocks)}
+
+  <footer>Generated automatically from verified C99 runs (<code>results/string_v12_results.json</code>) · Zero external CDNs · Research software — not medical advice.</footer>
+</div></body></html>
+"""
+    OUT_HTML.write_text(page, encoding="utf-8", newline="\n")
+    print(f"Wrote self-contained report -> {OUT_HTML} ({len(page):,} B)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(render())

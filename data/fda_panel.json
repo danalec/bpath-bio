@@ -1,0 +1,45 @@
+{
+  "description": "Curated 8x8 clinically approved FDA drug-disease benchmark panel + oncology synthetic lethality panels for real STRING v12 human PPI validation.",
+  "source_references": [
+    "Guney, E., Menche, J., Vidal, M., & Barabasi, A.-L. (2016). Network-based in silico drug efficacy screening. Nature Communications, 7, 10331.",
+    "Szklarczyk, D. et al. (2023). The STRING database in 2023: protein-protein association networks and functional enrichment analyses. Nucleic Acids Research, 51(D1), D638-D646."
+  ],
+  "drugs": [
+    {"name": "Imatinib", "indication": "Chronic Myeloid Leukemia", "targets": ["ABL1", "KIT", "PDGFRB", "CSF1R", "DDR1"]},
+    {"name": "Lapatinib", "indication": "HER2+ Breast Cancer", "targets": ["ERBB2", "EGFR"]},
+    {"name": "Olaparib", "indication": "BRCA-Deficient Ovarian/Breast", "targets": ["PARP1", "PARP2"]},
+    {"name": "Vemurafenib+Trametinib", "indication": "BRAF-Mutant Melanoma", "targets": ["BRAF", "MAP2K1", "MAP2K2"]},
+    {"name": "Sildenafil", "indication": "Pulmonary Arterial Hypertension", "targets": ["PDE5A"]},
+    {"name": "Aspirin+Celecoxib", "indication": "Cardiovascular Inflammation", "targets": ["PTGS1", "PTGS2"]},
+    {"name": "Metformin", "indication": "Type 2 Diabetes", "targets": ["PRKAA1", "PRKAA2", "MTOR", "NDUFS1"]},
+    {"name": "Ruxolitinib", "indication": "Myelofibrosis / JAK-STAT", "targets": ["JAK1", "JAK2"]}
+  ],
+  "diseases": [
+    {"name": "Chronic Myeloid Leukemia", "genes": ["BCR", "ABL1", "GRB2", "CRKL", "STAT5A", "STAT5B", "GAB2", "PIK3CA", "MYC", "SRC", "SOS1", "CBL"]},
+    {"name": "HER2+ Breast Cancer", "genes": ["ERBB2", "ERBB3", "EGFR", "PIK3CA", "AKT1", "MTOR", "GRB2", "SHC1", "MAPK1", "CCND1", "PTEN", "ESR1"]},
+    {"name": "BRCA-Deficient Ovarian/Breast", "genes": ["BRCA1", "BRCA2", "RAD51", "ATM", "ATR", "CHEK2", "PALB2", "TP53", "XRCC1", "LIG3", "PARP1", "RAD51C"]},
+    {"name": "BRAF-Mutant Melanoma", "genes": ["BRAF", "NRAS", "MAP2K1", "MAP2K2", "MAPK1", "MAPK3", "RAF1", "EGFR", "MITF", "CCND1", "CDKN2A", "CDK4"]},
+    {"name": "Pulmonary Arterial Hypertension", "genes": ["NOS3", "GUCY1A1", "GUCY1B1", "PRKG1", "EDN1", "EDNRA", "BMPR2", "KCNK3", "ROCK2", "PDE5A", "NOS2", "VEGFA"]},
+    {"name": "Cardiovascular Inflammation", "genes": ["PTGS1", "PTGS2", "TBXAS1", "PTGIS", "ALOX5", "IL1B", "IL6", "TNF", "NFKB1", "PLA2G4A", "LTC4S", "PTGER2"]},
+    {"name": "Type 2 Diabetes", "genes": ["INSR", "IRS1", "IRS2", "PIK3R1", "AKT2", "SLC2A4", "FOXO1", "PPARG", "PRKAA1", "MTOR", "GCK", "HNF4A"]},
+    {"name": "Myelofibrosis / JAK-STAT", "genes": ["JAK1", "JAK2", "STAT1", "STAT3", "STAT5A", "MPL", "CALR", "IL6", "IL6R", "SOCS3", "SH2B3", "TYK2"]}
+  ],
+  "perturbation_panels": [
+    {
+      "name": "MAPK / RTKs Resistance & Bypass (Melanoma / Colorectal)",
+      "sources": ["EGFR", "ERBB2", "MET", "IGF1R"],
+      "effectors": ["MAPK1", "MAPK3", "MYC", "CCND1", "AKT1"],
+      "candidates": ["KRAS", "NRAS", "HRAS", "BRAF", "RAF1", "MAP2K1", "MAP2K2", "GRB2", "SOS1", "SHC1", "PIK3CA", "PIK3R1", "PTPN11", "MTOR", "PDPK1", "SRC", "GAB1", "ERBB3"],
+      "bypass_dst": "MAPK1",
+      "min_confidence": 0.40
+    },
+    {
+      "name": "DNA Damage Repair & Synthetic Lethality (HR / BER)",
+      "sources": ["ATM", "ATR", "MRE11", "NBN"],
+      "effectors": ["RAD51", "TP53", "CHEK1", "CHEK2", "LIG3"],
+      "candidates": ["BRCA1", "BRCA2", "PARP1", "PARP2", "XRCC1", "PALB2", "MDC1", "TP53BP1", "RAD50", "BARD1", "RPA1", "PCNA", "WEE1", "PRKDC", "XRCC5", "XRCC6"],
+      "bypass_dst": "RAD51",
+      "min_confidence": 0.40
+    }
+  ]
+}

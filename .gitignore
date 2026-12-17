@@ -1,0 +1,9 @@
+build/
+data/string_v12/
+lean/.lake/
+__pycache__/
+*.pyc
+*.o
+*.a
+*.exe
+.DS_Store

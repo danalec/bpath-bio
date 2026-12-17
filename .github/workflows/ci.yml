@@ -1,0 +1,108 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  c99-tests-and-sanitizers:
+    name: C99 GCC+Clang, ASan+UBSan & Report Gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install compilers & CMake
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc clang cmake ninja-build python3
+
+      - name: GCC Release build & CTest (-Werror)
+        run: |
+          cmake -S . -B build/gcc-release -G Ninja -DCMAKE_C_COMPILER=gcc \
+            -DCMAKE_BUILD_TYPE=Release -DBPATH_BIO_WERROR=ON
+          cmake --build build/gcc-release -j
+          ctest --test-dir build/gcc-release --output-on-failure -V
+
+      - name: Clang Release build & CTest (-Werror)
+        run: |
+          cmake -S . -B build/clang-release -G Ninja -DCMAKE_C_COMPILER=clang \
+            -DCMAKE_BUILD_TYPE=Release -DBPATH_BIO_WERROR=ON
+          cmake --build build/clang-release -j
+          ctest --test-dir build/clang-release --output-on-failure -V
+
+      - name: Clang ASan + UBSan build & CTest
+        run: |
+          cmake -S . -B build/asan -G Ninja -DCMAKE_C_COMPILER=clang \
+            -DCMAKE_BUILD_TYPE=Debug -DBPATH_BIO_WERROR=ON \
+            -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" \
+            -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
+          cmake --build build/asan -j
+          ctest --test-dir build/asan --output-on-failure -V
+
+      - name: Verify reproducible HTML report matches JSON results
+        run: |
+          python3 -B tools/render_report.py
+          git diff --exit-code results/bpath_bio_report.html
+
+  lean4:
+    name: Lean 4 & Axiom Audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install elan
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+            | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Cache Lean .lake packages & build artifacts
+        uses: actions/cache@v4
+        with:
+          path: |
+            lean/.lake
+            ~/.cache/mathlib
+          key: lean4-bio-${{ hashFiles('lean/lean-toolchain', 'lean/lake-manifest.json') }}
+          restore-keys: |
+            lean4-bio-
+
+      - name: Build Bio.lean & audit all 9 theorems (zero sorry, standard axioms)
+        run: |
+          cd lean
+          lake exe cache get
+          lake build
+          OUT=$(lake env lean Check.lean)
+          echo "$OUT"
+          python3 -c '
+          import sys
+          out = sys.argv[1]
+          expected = [
+            "BpathBio.negLog_nonneg",
+            "BpathBio.negLog_mul_eq_add",
+            "BpathBio.negLog_antitone",
+            "BpathBio.pathProb_pos",
+            "BpathBio.pathWeight_eq_negLog_pathProb",
+            "BpathBio.confidence_cutoff_iff",
+            "BpathBio.knockout_pathWeight_mono",
+            "BpathBio.affinity_proximity_exact",
+            "BpathBio.brandes_dag_strict_order",
+          ]
+          lines = [l.strip() for l in out.splitlines() if l.strip()]
+          assert len(lines) == len(expected), f"expected {len(expected)} lines, got {len(lines)}"
+          for name, line in zip(expected, lines):
+            assert name in line, f"missing {name} in {line}"
+            assert "sorryAx" not in line, f"sorryAx found: {line}"
+            assert "depends on axioms: [propext, Classical.choice, Quot.sound]" in line, f"unexpected axioms: {line}"
+          print("OK: all 9 Lean 4 theorems verified under standard axioms only!")
+          ' "$OUT"
