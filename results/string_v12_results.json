@@ -4,6 +4,9 @@
     "proteins": 16201,
     "directed_arcs": 473860,
     "undirected_edges": 236930,
+    "csr_bytes": 7646568,
+    "compact_bytes": 3855688,
+    "compact_ram_saving_pct": 49.6,
     "info_sha256": "144de4b0d98c6a7dfde6ddc2591cf88657f27b989eadff4f501450c3ed1f0f1c",
     "links_sha256": "3e22f32572211aa341d5b4bd08d30c32e693e294603202120936872f87719d4f"
   },
@@ -17,26 +20,36 @@
     "compiler": "gcc (GCC) 16.2.1 20261122",
     "python_version": "3.14.10",
     "cli_binary": "bpath_bio_cli",
-    "bpath_submodule_commit": "7e3bdd4f502b"
+    "bpath_submodule_commit": "e191fb3b118a",
+    "detected_simd_kernel": "avx512"
   },
   "drug_repurposing": {
     "mode": "guney",
+    "detected_kernel": "avx512",
     "max_target_disease_overlap": 0,
     "perms": 1000,
-    "total_ms_bpath_mt": 14418.9,
-    "total_ms_heap_mt": 31674.53,
-    "speedup_mt_vs_heap": 2.2,
-    "ms_per_call_bpath_1t": 1.9714,
-    "ms_per_call_heap_1t": 3.2466,
-    "speedup_1t_vs_heap": 1.65,
-    "ms_per_call_bpath_mt_eff": 0.22507,
+    "total_ms_bpath_mt": 13764.18,
+    "total_ms_compact_mt": 12118.06,
+    "total_ms_heap_mt": 30759.53,
+    "speedup_mt_vs_heap": 2.23,
+    "speedup_compact_mt_vs_heap": 2.54,
+    "ms_per_call_bpath_1t": 1.4775,
+    "ms_per_call_compact_1t": 1.6041,
+    "ms_per_call_heap_1t": 3.5767,
+    "speedup_1t_vs_heap": 2.42,
+    "speedup_compact_1t_vs_heap": 2.23,
+    "ms_per_call_bpath_mt_eff": 0.21485,
+    "ms_per_call_compact_mt_eff": 0.18916,
     "python_heapq": {
       "trials": 12,
-      "median_ms_per_call": 194.928,
-      "projected_64k_calls_sec": 12487.9
+      "median_ms_per_call": 125.097,
+      "projected_64k_calls_sec": 8014.2
     },
-    "speedup_1t_vs_python": 98.9,
-    "speedup_mt_vs_python": 866.1,
+    "speedup_1t_vs_python": 84.7,
+    "speedup_compact_1t_vs_python": 78.0,
+    "speedup_mt_vs_python": 582.3,
+    "speedup_compact_mt_vs_python": 661.3,
+    "compact_f32_auroc": 0.6094,
     "auroc": 0.6094,
     "auroc_ci95_low": 0.3906,
     "auroc_ci95_high": 0.8259,
@@ -134,7 +147,7 @@
         "p_value": 0.812188,
         "reached": 5,
         "total": 5,
-        "ms": 208.503
+        "ms": 223.378
       },
       {
         "drug": "Imatinib",
@@ -146,7 +159,7 @@
         "p_value": 0.826174,
         "reached": 5,
         "total": 5,
-        "ms": 226.001
+        "ms": 199.759
       },
       {
         "drug": "Imatinib",
@@ -158,7 +171,7 @@
         "p_value": 0.819181,
         "reached": 5,
         "total": 5,
-        "ms": 224.33
+        "ms": 205.279
       },
       {
         "drug": "Imatinib",
@@ -170,7 +183,7 @@
         "p_value": 0.825175,
         "reached": 5,
         "total": 5,
-        "ms": 228.594
+        "ms": 223.165
       },
       {
         "drug": "Imatinib",
@@ -182,7 +195,7 @@
         "p_value": 0.812188,
         "reached": 5,
         "total": 5,
-        "ms": 229.949
+        "ms": 210.775
       },
       {
         "drug": "Imatinib",
@@ -194,7 +207,7 @@
         "p_value": 0.828172,
         "reached": 5,
         "total": 5,
-        "ms": 221.487
+        "ms": 210.931
       },
       {
         "drug": "Imatinib",
@@ -206,7 +219,7 @@
         "p_value": 0.826174,
         "reached": 5,
         "total": 5,
-        "ms": 216.798
+        "ms": 200.14
       },
       {
         "drug": "Imatinib",
@@ -218,7 +231,7 @@
         "p_value": 0.809191,
         "reached": 5,
         "total": 5,
-        "ms": 222.855
+        "ms": 213.872
       },
       {
         "drug": "Lapatinib",
@@ -230,7 +243,7 @@
         "p_value": 0.104895,
         "reached": 2,
         "total": 2,
-        "ms": 221.441
+        "ms": 212.157
       },
       {
         "drug": "Lapatinib",
@@ -242,7 +255,7 @@
         "p_value": 0.147852,
         "reached": 2,
         "total": 2,
-        "ms": 213.379
+        "ms": 217.574
       },
       {
         "drug": "Lapatinib",
@@ -254,7 +267,7 @@
         "p_value": 0.380619,
         "reached": 2,
         "total": 2,
-        "ms": 227.172
+        "ms": 201.813
       },
       {
         "drug": "Lapatinib",
@@ -266,7 +279,7 @@
         "p_value": 0.492507,
         "reached": 2,
         "total": 2,
-        "ms": 222.217
+        "ms": 207.763
       },
       {
         "drug": "Lapatinib",
@@ -278,7 +291,7 @@
         "p_value": 0.003996,
         "reached": 2,
         "total": 2,
-        "ms": 217.226
+        "ms": 205.068
       },
       {
         "drug": "Lapatinib",
@@ -290,7 +303,7 @@
         "p_value": 0.914086,
         "reached": 2,
         "total": 2,
-        "ms": 219.785
+        "ms": 200.818
       },
       {
         "drug": "Lapatinib",
@@ -302,7 +315,7 @@
         "p_value": 0.101898,
         "reached": 2,
         "total": 2,
-        "ms": 215.896
+        "ms": 201.995
       },
       {
         "drug": "Lapatinib",
@@ -314,7 +327,7 @@
         "p_value": 0.332667,
         "reached": 2,
         "total": 2,
-        "ms": 218.709
+        "ms": 204.8
       },
       {
         "drug": "Olaparib",
@@ -326,7 +339,7 @@
         "p_value": 0.537463,
         "reached": 2,
         "total": 2,
-        "ms": 234.923
+        "ms": 209.323
       },
       {
         "drug": "Olaparib",
@@ -338,7 +351,7 @@
         "p_value": 0.546454,
         "reached": 2,
         "total": 2,
-        "ms": 217.935
+        "ms": 206.187
       },
       {
         "drug": "Olaparib",
@@ -350,7 +363,7 @@
         "p_value": 0.106893,
         "reached": 2,
         "total": 2,
-        "ms": 229.99
+        "ms": 201.624
       },
       {
         "drug": "Olaparib",
@@ -362,7 +375,7 @@
         "p_value": 0.531469,
         "reached": 2,
         "total": 2,
-        "ms": 231.317
+        "ms": 202.539
       },
       {
         "drug": "Olaparib",
@@ -374,7 +387,7 @@
         "p_value": 0.477522,
         "reached": 2,
         "total": 2,
-        "ms": 227.146
+        "ms": 205.646
       },
       {
         "drug": "Olaparib",
@@ -386,7 +399,7 @@
         "p_value": 0.398601,
         "reached": 2,
         "total": 2,
-        "ms": 222.735
+        "ms": 217.693
       },
       {
         "drug": "Olaparib",
@@ -398,7 +411,7 @@
         "p_value": 0.516484,
         "reached": 2,
         "total": 2,
-        "ms": 224.787
+        "ms": 209.004
       },
       {
         "drug": "Olaparib",
@@ -410,7 +423,7 @@
         "p_value": 0.562438,
         "reached": 2,
         "total": 2,
-        "ms": 223.84
+        "ms": 206.625
       },
       {
         "drug": "Vemurafenib+Trametinib",
@@ -422,7 +435,7 @@
         "p_value": 0.014985,
         "reached": 3,
         "total": 3,
-        "ms": 222.371
+        "ms": 212.207
       },
       {
         "drug": "Vemurafenib+Trametinib",
@@ -434,7 +447,7 @@
         "p_value": 0.000999,
         "reached": 3,
         "total": 3,
-        "ms": 217.326
+        "ms": 201.921
       },
       {
         "drug": "Vemurafenib+Trametinib",
@@ -446,7 +459,7 @@
         "p_value": 0.025974,
         "reached": 3,
         "total": 3,
-        "ms": 228.567
+        "ms": 208.491
       },
       {
         "drug": "Vemurafenib+Trametinib",
@@ -458,7 +471,7 @@
         "p_value": 0.000999,
         "reached": 3,
         "total": 3,
-        "ms": 237.741
+        "ms": 201.963
       },
       {
         "drug": "Vemurafenib+Trametinib",
@@ -470,7 +483,7 @@
         "p_value": 0.010989,
         "reached": 3,
         "total": 3,
-        "ms": 218.628
+        "ms": 207.116
       },
       {
         "drug": "Vemurafenib+Trametinib",
@@ -482,7 +495,7 @@
         "p_value": 0.273726,
         "reached": 3,
         "total": 3,
-        "ms": 220.176
+        "ms": 213.043
       },
       {
         "drug": "Vemurafenib+Trametinib",
@@ -494,7 +507,7 @@
         "p_value": 0.084915,
         "reached": 3,
         "total": 3,
-        "ms": 227.205
+        "ms": 218.535
       },
       {
         "drug": "Vemurafenib+Trametinib",
@@ -506,7 +519,7 @@
         "p_value": 0.15984,
         "reached": 3,
         "total": 3,
-        "ms": 219.515
+        "ms": 213.407
       },
       {
         "drug": "Sildenafil",
@@ -518,7 +531,7 @@
         "p_value": 0.891109,
         "reached": 1,
         "total": 1,
-        "ms": 221.989
+        "ms": 201.135
       },
       {
         "drug": "Sildenafil",
@@ -530,7 +543,7 @@
         "p_value": 0.887113,
         "reached": 1,
         "total": 1,
-        "ms": 223.766
+        "ms": 211.847
       },
       {
         "drug": "Sildenafil",
@@ -542,7 +555,7 @@
         "p_value": 0.905095,
         "reached": 1,
         "total": 1,
-        "ms": 229.308
+        "ms": 211.201
       },
       {
         "drug": "Sildenafil",
@@ -554,7 +567,7 @@
         "p_value": 0.885115,
         "reached": 1,
         "total": 1,
-        "ms": 229.466
+        "ms": 218.969
       },
       {
         "drug": "Sildenafil",
@@ -566,7 +579,7 @@
         "p_value": 0.876124,
         "reached": 1,
         "total": 1,
-        "ms": 232.019
+        "ms": 200.037
       },
       {
         "drug": "Sildenafil",
@@ -578,7 +591,7 @@
         "p_value": 0.897103,
         "reached": 1,
         "total": 1,
-        "ms": 213.23
+        "ms": 201.902
       },
       {
         "drug": "Sildenafil",
@@ -590,7 +603,7 @@
         "p_value": 0.9001,
         "reached": 1,
         "total": 1,
-        "ms": 246.851
+        "ms": 199.722
       },
       {
         "drug": "Sildenafil",
@@ -602,7 +615,7 @@
         "p_value": 0.876124,
         "reached": 1,
         "total": 1,
-        "ms": 227.589
+        "ms": 205.77
       },
       {
         "drug": "Aspirin+Celecoxib",
@@ -614,7 +627,7 @@
         "p_value": 0.892108,
         "reached": 2,
         "total": 2,
-        "ms": 215.925
+        "ms": 216.674
       },
       {
         "drug": "Aspirin+Celecoxib",
@@ -626,7 +639,7 @@
         "p_value": 0.907093,
         "reached": 2,
         "total": 2,
-        "ms": 231.8
+        "ms": 205.963
       },
       {
         "drug": "Aspirin+Celecoxib",
@@ -638,7 +651,7 @@
         "p_value": 0.906094,
         "reached": 2,
         "total": 2,
-        "ms": 221.31
+        "ms": 208.548
       },
       {
         "drug": "Aspirin+Celecoxib",
@@ -650,7 +663,7 @@
         "p_value": 0.923077,
         "reached": 2,
         "total": 2,
-        "ms": 231.322
+        "ms": 203.925
       },
       {
         "drug": "Aspirin+Celecoxib",
@@ -662,7 +675,7 @@
         "p_value": 0.895105,
         "reached": 2,
         "total": 2,
-        "ms": 239.381
+        "ms": 214.768
       },
       {
         "drug": "Aspirin+Celecoxib",
@@ -674,7 +687,7 @@
         "p_value": 0.859141,
         "reached": 2,
         "total": 2,
-        "ms": 226.627
+        "ms": 203.339
       },
       {
         "drug": "Aspirin+Celecoxib",
@@ -686,7 +699,7 @@
         "p_value": 0.917083,
         "reached": 2,
         "total": 2,
-        "ms": 226.823
+        "ms": 211.345
       },
       {
         "drug": "Aspirin+Celecoxib",
@@ -698,7 +711,7 @@
         "p_value": 0.898102,
         "reached": 2,
         "total": 2,
-        "ms": 226.949
+        "ms": 220.156
       },
       {
         "drug": "Metformin",
@@ -710,7 +723,7 @@
         "p_value": 0.752248,
         "reached": 4,
         "total": 4,
-        "ms": 216.389
+        "ms": 202.923
       },
       {
         "drug": "Metformin",
@@ -722,7 +735,7 @@
         "p_value": 0.75025,
         "reached": 4,
         "total": 4,
-        "ms": 234.561
+        "ms": 205.716
       },
       {
         "drug": "Metformin",
@@ -734,7 +747,7 @@
         "p_value": 0.768232,
         "reached": 4,
         "total": 4,
-        "ms": 223.398
+        "ms": 201.875
       },
       {
         "drug": "Metformin",
@@ -746,7 +759,7 @@
         "p_value": 0.77023,
         "reached": 4,
         "total": 4,
-        "ms": 226.732
+        "ms": 220.532
       },
       {
         "drug": "Metformin",
@@ -758,7 +771,7 @@
         "p_value": 0.749251,
         "reached": 4,
         "total": 4,
-        "ms": 230.914
+        "ms": 231.908
       },
       {
         "drug": "Metformin",
@@ -770,7 +783,7 @@
         "p_value": 0.738262,
         "reached": 4,
         "total": 4,
-        "ms": 218.013
+        "ms": 233.39
       },
       {
         "drug": "Metformin",
@@ -782,7 +795,7 @@
         "p_value": 0.736264,
         "reached": 4,
         "total": 4,
-        "ms": 230.322
+        "ms": 228.931
       },
       {
         "drug": "Metformin",
@@ -794,7 +807,7 @@
         "p_value": 0.785215,
         "reached": 4,
         "total": 4,
-        "ms": 234.625
+        "ms": 222.95
       },
       {
         "drug": "Ruxolitinib",
@@ -806,7 +819,7 @@
         "p_value": 0.007992,
         "reached": 2,
         "total": 2,
-        "ms": 233.368
+        "ms": 239.605
       },
       {
         "drug": "Ruxolitinib",
@@ -818,7 +831,7 @@
         "p_value": 0.314685,
         "reached": 2,
         "total": 2,
-        "ms": 228.216
+        "ms": 235.547
       },
       {
         "drug": "Ruxolitinib",
@@ -830,7 +843,7 @@
         "p_value": 0.285714,
         "reached": 2,
         "total": 2,
-        "ms": 225.744
+        "ms": 239.171
       },
       {
         "drug": "Ruxolitinib",
@@ -842,7 +855,7 @@
         "p_value": 0.400599,
         "reached": 2,
         "total": 2,
-        "ms": 221.032
+        "ms": 228.24
       },
       {
         "drug": "Ruxolitinib",
@@ -854,7 +867,7 @@
         "p_value": 0.047952,
         "reached": 2,
         "total": 2,
-        "ms": 226.709
+        "ms": 270.572
       },
       {
         "drug": "Ruxolitinib",
@@ -866,7 +879,7 @@
         "p_value": 0.310689,
         "reached": 2,
         "total": 2,
-        "ms": 231.152
+        "ms": 315.45
       },
       {
         "drug": "Ruxolitinib",
@@ -878,7 +891,7 @@
         "p_value": 0.237762,
         "reached": 2,
         "total": 2,
-        "ms": 222.517
+        "ms": 236.34
       },
       {
         "drug": "Ruxolitinib",
@@ -890,7 +903,7 @@
         "p_value": 0.001998,
         "reached": 2,
         "total": 2,
-        "ms": 231.615
+        "ms": 240.38
       }
     ]
   },
@@ -899,7 +912,7 @@
     "proteins": 11551,
     "directed_arcs": 225690,
     "undirected_edges": 112845,
-    "total_ms_bpath_mt": 8531.86,
+    "total_ms_bpath_mt": 6999.58,
     "auroc": 0.6629,
     "auroc_ci95_low": 0.442,
     "auroc_ci95_high": 0.8571,
@@ -919,6 +932,587 @@
     ],
     "top_off_diagonal_candidates": []
   },
+  "drug_separation": {
+    "num_drugs": 8,
+    "num_pairs": 28,
+    "total_ms": 110.53,
+    "most_overlapping": [
+      {
+        "drug_a": "Lapatinib",
+        "drug_b": "Ruxolitinib",
+        "d_aa": 0.001001,
+        "d_bb": 0.001001,
+        "d_ab": 0.003002,
+        "s_ab": 0.002001
+      },
+      {
+        "drug_a": "Lapatinib",
+        "drug_b": "Vemurafenib+Trametinib",
+        "d_aa": 0.001001,
+        "d_bb": 0.001334,
+        "d_ab": 0.003802,
+        "s_ab": 0.002635
+      },
+      {
+        "drug_a": "Vemurafenib+Trametinib",
+        "drug_b": "Ruxolitinib",
+        "d_aa": 0.001334,
+        "d_bb": 0.001001,
+        "d_ab": 0.005604,
+        "s_ab": 0.004436
+      },
+      {
+        "drug_a": "Lapatinib",
+        "drug_b": "Olaparib",
+        "d_aa": 0.001001,
+        "d_bb": 0.007014,
+        "d_ab": 0.008507,
+        "s_ab": 0.0045
+      },
+      {
+        "drug_a": "Olaparib",
+        "drug_b": "Ruxolitinib",
+        "d_aa": 0.007014,
+        "d_bb": 0.001001,
+        "d_ab": 0.009007,
+        "s_ab": 0.005
+      },
+      {
+        "drug_a": "Olaparib",
+        "drug_b": "Vemurafenib+Trametinib",
+        "d_aa": 0.007014,
+        "d_bb": 0.001334,
+        "d_ab": 0.009208,
+        "s_ab": 0.005035
+      }
+    ],
+    "most_separated": [
+      {
+        "drug_a": "Imatinib",
+        "drug_b": "Sildenafil",
+        "d_aa": 0.053357,
+        "d_bb": 0.0,
+        "d_ab": 0.132596,
+        "s_ab": 0.105918
+      },
+      {
+        "drug_a": "Sildenafil",
+        "drug_b": "Metformin",
+        "d_aa": 0.0,
+        "d_bb": 0.004503,
+        "d_ab": 0.099719,
+        "s_ab": 0.097468
+      },
+      {
+        "drug_a": "Sildenafil",
+        "drug_b": "Aspirin+Celecoxib",
+        "d_aa": 0.0,
+        "d_bb": 0.039444,
+        "d_ab": 0.115708,
+        "s_ab": 0.095986
+      },
+      {
+        "drug_a": "Olaparib",
+        "drug_b": "Sildenafil",
+        "d_aa": 0.007014,
+        "d_bb": 0.0,
+        "d_ab": 0.096808,
+        "s_ab": 0.093301
+      },
+      {
+        "drug_a": "Vemurafenib+Trametinib",
+        "drug_b": "Sildenafil",
+        "d_aa": 0.001334,
+        "d_bb": 0.0,
+        "d_ab": 0.09222,
+        "s_ab": 0.091553
+      },
+      {
+        "drug_a": "Sildenafil",
+        "drug_b": "Ruxolitinib",
+        "d_aa": 0.0,
+        "d_bb": 0.001001,
+        "d_ab": 0.090467,
+        "s_ab": 0.089966
+      }
+    ],
+    "all_pairs": [
+      {
+        "drug_a": "Imatinib",
+        "drug_b": "Lapatinib",
+        "d_aa": 0.053357,
+        "d_bb": 0.001001,
+        "d_ab": 0.038398,
+        "s_ab": 0.011219
+      },
+      {
+        "drug_a": "Imatinib",
+        "drug_b": "Olaparib",
+        "d_aa": 0.053357,
+        "d_bb": 0.007014,
+        "d_ab": 0.044832,
+        "s_ab": 0.014647
+      },
+      {
+        "drug_a": "Imatinib",
+        "drug_b": "Vemurafenib+Trametinib",
+        "d_aa": 0.053357,
+        "d_bb": 0.001334,
+        "d_ab": 0.036225,
+        "s_ab": 0.008879
+      },
+      {
+        "drug_a": "Imatinib",
+        "drug_b": "Sildenafil",
+        "d_aa": 0.053357,
+        "d_bb": 0.0,
+        "d_ab": 0.132596,
+        "s_ab": 0.105918
+      },
+      {
+        "drug_a": "Imatinib",
+        "drug_b": "Aspirin+Celecoxib",
+        "d_aa": 0.053357,
+        "d_bb": 0.039444,
+        "d_ab": 0.063172,
+        "s_ab": 0.016771
+      },
+      {
+        "drug_a": "Imatinib",
+        "drug_b": "Metformin",
+        "d_aa": 0.053357,
+        "d_bb": 0.004503,
+        "d_ab": 0.037672,
+        "s_ab": 0.008742
+      },
+      {
+        "drug_a": "Imatinib",
+        "drug_b": "Ruxolitinib",
+        "d_aa": 0.053357,
+        "d_bb": 0.001001,
+        "d_ab": 0.039827,
+        "s_ab": 0.012648
+      },
+      {
+        "drug_a": "Lapatinib",
+        "drug_b": "Olaparib",
+        "d_aa": 0.001001,
+        "d_bb": 0.007014,
+        "d_ab": 0.008507,
+        "s_ab": 0.0045
+      },
+      {
+        "drug_a": "Lapatinib",
+        "drug_b": "Vemurafenib+Trametinib",
+        "d_aa": 0.001001,
+        "d_bb": 0.001334,
+        "d_ab": 0.003802,
+        "s_ab": 0.002635
+      },
+      {
+        "drug_a": "Lapatinib",
+        "drug_b": "Sildenafil",
+        "d_aa": 0.001001,
+        "d_bb": 0.0,
+        "d_ab": 0.089466,
+        "s_ab": 0.088966
+      },
+      {
+        "drug_a": "Lapatinib",
+        "drug_b": "Aspirin+Celecoxib",
+        "d_aa": 0.001001,
+        "d_bb": 0.039444,
+        "d_ab": 0.026475,
+        "s_ab": 0.006253
+      },
+      {
+        "drug_a": "Lapatinib",
+        "drug_b": "Metformin",
+        "d_aa": 0.001001,
+        "d_bb": 0.004503,
+        "d_ab": 0.011043,
+        "s_ab": 0.008292
+      },
+      {
+        "drug_a": "Lapatinib",
+        "drug_b": "Ruxolitinib",
+        "d_aa": 0.001001,
+        "d_bb": 0.001001,
+        "d_ab": 0.003002,
+        "s_ab": 0.002001
+      },
+      {
+        "drug_a": "Olaparib",
+        "drug_b": "Vemurafenib+Trametinib",
+        "d_aa": 0.007014,
+        "d_bb": 0.001334,
+        "d_ab": 0.009208,
+        "s_ab": 0.005035
+      },
+      {
+        "drug_a": "Olaparib",
+        "drug_b": "Sildenafil",
+        "d_aa": 0.007014,
+        "d_bb": 0.0,
+        "d_ab": 0.096808,
+        "s_ab": 0.093301
+      },
+      {
+        "drug_a": "Olaparib",
+        "drug_b": "Aspirin+Celecoxib",
+        "d_aa": 0.007014,
+        "d_bb": 0.039444,
+        "d_ab": 0.032981,
+        "s_ab": 0.009752
+      },
+      {
+        "drug_a": "Olaparib",
+        "drug_b": "Metformin",
+        "d_aa": 0.007014,
+        "d_bb": 0.004503,
+        "d_ab": 0.014713,
+        "s_ab": 0.008955
+      },
+      {
+        "drug_a": "Olaparib",
+        "drug_b": "Ruxolitinib",
+        "d_aa": 0.007014,
+        "d_bb": 0.001001,
+        "d_ab": 0.009007,
+        "s_ab": 0.005
+      },
+      {
+        "drug_a": "Vemurafenib+Trametinib",
+        "drug_b": "Sildenafil",
+        "d_aa": 0.001334,
+        "d_bb": 0.0,
+        "d_ab": 0.09222,
+        "s_ab": 0.091553
+      },
+      {
+        "drug_a": "Vemurafenib+Trametinib",
+        "drug_b": "Aspirin+Celecoxib",
+        "d_aa": 0.001334,
+        "d_bb": 0.039444,
+        "d_ab": 0.027616,
+        "s_ab": 0.007227
+      },
+      {
+        "drug_a": "Vemurafenib+Trametinib",
+        "drug_b": "Metformin",
+        "d_aa": 0.001334,
+        "d_bb": 0.004503,
+        "d_ab": 0.011464,
+        "s_ab": 0.008546
+      },
+      {
+        "drug_a": "Vemurafenib+Trametinib",
+        "drug_b": "Ruxolitinib",
+        "d_aa": 0.001334,
+        "d_bb": 0.001001,
+        "d_ab": 0.005604,
+        "s_ab": 0.004436
+      },
+      {
+        "drug_a": "Sildenafil",
+        "drug_b": "Aspirin+Celecoxib",
+        "d_aa": 0.0,
+        "d_bb": 0.039444,
+        "d_ab": 0.115708,
+        "s_ab": 0.095986
+      },
+      {
+        "drug_a": "Sildenafil",
+        "drug_b": "Metformin",
+        "d_aa": 0.0,
+        "d_bb": 0.004503,
+        "d_ab": 0.099719,
+        "s_ab": 0.097468
+      },
+      {
+        "drug_a": "Sildenafil",
+        "drug_b": "Ruxolitinib",
+        "d_aa": 0.0,
+        "d_bb": 0.001001,
+        "d_ab": 0.090467,
+        "s_ab": 0.089966
+      },
+      {
+        "drug_a": "Aspirin+Celecoxib",
+        "drug_b": "Metformin",
+        "d_aa": 0.039444,
+        "d_bb": 0.004503,
+        "d_ab": 0.035083,
+        "s_ab": 0.01311
+      },
+      {
+        "drug_a": "Aspirin+Celecoxib",
+        "drug_b": "Ruxolitinib",
+        "d_aa": 0.039444,
+        "d_bb": 0.001001,
+        "d_ab": 0.028476,
+        "s_ab": 0.008254
+      },
+      {
+        "drug_a": "Metformin",
+        "drug_b": "Ruxolitinib",
+        "d_aa": 0.004503,
+        "d_bb": 0.001001,
+        "d_ab": 0.012544,
+        "s_ab": 0.009792
+      }
+    ]
+  },
+  "voronoi_rtk_ddr": {
+    "n": 16201,
+    "m": 473860,
+    "csr_bytes": 7646568,
+    "compact_bytes": 3855688,
+    "settled_proteins": 15789,
+    "min_confidence": 0.5,
+    "ms": 2.742,
+    "territories": [
+      {
+        "seed": "EGFR",
+        "proteins": 2743,
+        "mean_prob": 0.903544
+      },
+      {
+        "seed": "ERBB2",
+        "proteins": 3115,
+        "mean_prob": 0.904719
+      },
+      {
+        "seed": "MET",
+        "proteins": 1063,
+        "mean_prob": 0.915425
+      },
+      {
+        "seed": "IGF1R",
+        "proteins": 1677,
+        "mean_prob": 0.918956
+      },
+      {
+        "seed": "ATM",
+        "proteins": 6815,
+        "mean_prob": 0.917099
+      },
+      {
+        "seed": "ATR",
+        "proteins": 376,
+        "mean_prob": 0.925941
+      }
+    ],
+    "closest_proteins": [
+      {
+        "protein": "ATR",
+        "seed": "ATR",
+        "dist": 0.0,
+        "prob": 1.0
+      },
+      {
+        "protein": "ATM",
+        "seed": "ATM",
+        "dist": 0.0,
+        "prob": 1.0
+      },
+      {
+        "protein": "IGF1R",
+        "seed": "IGF1R",
+        "dist": 0.0,
+        "prob": 1.0
+      },
+      {
+        "protein": "MET",
+        "seed": "MET",
+        "dist": 0.0,
+        "prob": 1.0
+      },
+      {
+        "protein": "ERBB2",
+        "seed": "ERBB2",
+        "dist": 0.0,
+        "prob": 1.0
+      },
+      {
+        "protein": "EGFR",
+        "seed": "EGFR",
+        "dist": 0.0,
+        "prob": 1.0
+      },
+      {
+        "protein": "ATRIP",
+        "seed": "ATR",
+        "dist": 0.001001,
+        "prob": 0.999
+      },
+      {
+        "protein": "EREG",
+        "seed": "EGFR",
+        "dist": 0.001001,
+        "prob": 0.999
+      },
+      {
+        "protein": "BTC",
+        "seed": "EGFR",
+        "dist": 0.001001,
+        "prob": 0.999
+      },
+      {
+        "protein": "EPGN",
+        "seed": "EGFR",
+        "dist": 0.001001,
+        "prob": 0.999
+      },
+      {
+        "protein": "HBEGF",
+        "seed": "EGFR",
+        "dist": 0.001001,
+        "prob": 0.999
+      },
+      {
+        "protein": "AREG",
+        "seed": "EGFR",
+        "dist": 0.001001,
+        "prob": 0.999
+      },
+      {
+        "protein": "GAB1",
+        "seed": "EGFR",
+        "dist": 0.001001,
+        "prob": 0.999
+      },
+      {
+        "protein": "CAV1",
+        "seed": "EGFR",
+        "dist": 0.001001,
+        "prob": 0.999
+      },
+      {
+        "protein": "MUC1",
+        "seed": "EGFR",
+        "dist": 0.001001,
+        "prob": 0.999
+      }
+    ]
+  },
+  "advanced_pathways": {
+    "p2p_sublinear": {
+      "solver": "sublinear_p2p",
+      "src": "TLR4",
+      "dst": "BRCA2",
+      "found": true,
+      "dist": 0.006003,
+      "prob": 0.994015,
+      "hops": 6,
+      "landmark_build_ms": 0.0,
+      "query_ms": 0.6473,
+      "path": [
+        "TLR4",
+        "HMGB1",
+        "BECN1",
+        "BCL2",
+        "TP53",
+        "RAD51",
+        "BRCA2"
+      ]
+    },
+    "p2p_bi_alt_16": {
+      "solver": "bi_alt_landmarks",
+      "src": "TLR4",
+      "dst": "BRCA2",
+      "found": true,
+      "dist": 0.006003,
+      "prob": 0.994015,
+      "hops": 6,
+      "landmark_build_ms": 86.646,
+      "query_ms": 0.0413,
+      "path": [
+        "TLR4",
+        "HMGB1",
+        "BECN1",
+        "BCL2",
+        "TP53",
+        "BRCA1",
+        "BRCA2"
+      ]
+    },
+    "bi_alt_query_speedup": 15.67,
+    "egfr_myc_unconstrained": {
+      "solver": "sublinear_p2p",
+      "src": "EGFR",
+      "dst": "MYC",
+      "found": true,
+      "dist": 0.004002,
+      "prob": 0.996006,
+      "hops": 4,
+      "landmark_build_ms": 0.0,
+      "query_ms": 0.4065,
+      "path": [
+        "EGFR",
+        "HSP90AA1",
+        "TP53",
+        "BRCA1",
+        "MYC"
+      ]
+    },
+    "egfr_myc_forbidden_triplet": "EGFR:HSP90AA1:TP53",
+    "egfr_myc_turn_constrained": {
+      "solver": "arc_state_turns",
+      "src": "EGFR",
+      "dst": "MYC",
+      "found": true,
+      "dist": 0.004002,
+      "prob": 0.996006,
+      "hops": 4,
+      "landmark_build_ms": 0.0,
+      "query_ms": 0.3353,
+      "path": [
+        "EGFR",
+        "SRC",
+        "ESR1",
+        "BRCA1",
+        "MYC"
+      ]
+    },
+    "circadian_spec": "HSP90AA1:12:2.5",
+    "egfr_myc_circadian_0h": {
+      "solver": "fifo_circadian_temporal",
+      "src": "EGFR",
+      "dst": "MYC",
+      "found": true,
+      "dist": 0.004002,
+      "prob": 0.996006,
+      "hops": 4,
+      "landmark_build_ms": 0.0,
+      "query_ms": 0.2153,
+      "path": [
+        "EGFR",
+        "SRC",
+        "ESR1",
+        "BRCA1",
+        "MYC"
+      ]
+    },
+    "egfr_myc_circadian_12h": {
+      "solver": "fifo_circadian_temporal",
+      "src": "EGFR",
+      "dst": "MYC",
+      "found": true,
+      "dist": 0.004002,
+      "prob": 0.996006,
+      "hops": 4,
+      "landmark_build_ms": 0.0,
+      "query_ms": 0.337,
+      "path": [
+        "EGFR",
+        "HSP90AA1",
+        "TP53",
+        "BRCA1",
+        "MYC"
+      ]
+    }
+  },
   "synthetic_lethality": [
     {
       "base_dist": 0.003602,
@@ -926,7 +1520,7 @@
       "num_effectors": 5,
       "num_candidates": 18,
       "num_pairs": 153,
-      "ms": 128.421,
+      "ms": 96.929,
       "singles": [
         {
           "gene": "KRAS",
@@ -1239,21 +1833,21 @@
       ],
       "bypass": {
         "dst": "MAPK1",
-        "knocked_out": "ESR1",
+        "knocked_out": "HSP90AA1",
         "base_dist": 0.004003,
         "base_prob": 0.996005,
         "base_path": [
-          "IGF1R",
-          "ESR1",
-          "JUN",
+          "ERBB2",
+          "HSP90AA1",
+          "TP53",
           "MAPK1"
         ],
         "escape_dist": 0.004003,
         "escape_prob": 0.996005,
         "escape_path": [
-          "EGFR",
-          "HSP90AA1",
-          "TP53",
+          "IGF1R",
+          "ESR1",
+          "JUN",
           "MAPK1"
         ]
       },
@@ -1279,7 +1873,7 @@
       "num_effectors": 5,
       "num_candidates": 16,
       "num_pairs": 120,
-      "ms": 106.96,
+      "ms": 78.505,
       "singles": [
         {
           "gene": "BRCA1",
@@ -1578,19 +2172,19 @@
       ],
       "bypass": {
         "dst": "RAD51",
-        "knocked_out": "BARD1",
+        "knocked_out": "TP53",
         "base_dist": 0.002001,
         "base_prob": 0.998001,
         "base_path": [
-          "MRE11",
-          "BARD1",
+          "ATM",
+          "TP53",
           "RAD51"
         ],
         "escape_dist": 0.002001,
         "escape_prob": 0.998001,
         "escape_path": [
-          "ATM",
-          "BRCA1",
+          "MRE11",
+          "BARD1",
           "RAD51"
         ]
       },
@@ -1614,10 +2208,11 @@
   "betweenness_local_tau050": {
     "n": 16201,
     "m": 473860,
+    "detected_kernel": "avx512",
     "sources_evaluated": 16201,
     "min_confidence": 0.5,
     "threads": 10,
-    "ms": 12950.091,
+    "ms": 11742.387,
     "top_bottlenecks": [
       {
         "rank": 1,
@@ -1744,10 +2339,11 @@
   "betweenness_global_512": {
     "n": 16201,
     "m": 473860,
+    "detected_kernel": "avx512",
     "sources_evaluated": 512,
     "min_confidence": 0.0,
     "threads": 10,
-    "ms": 431.186,
+    "ms": 436.021,
     "top_bottlenecks": [
       {
         "rank": 1,

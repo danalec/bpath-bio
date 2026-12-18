@@ -8,8 +8,8 @@ authors:
     family-names: "danalec"
 repository-code: "https://github.com/danalec/bpath-bio"
 license: Apache-2.0
-version: "0.2.0"
-date-released: "2026-12-17"
+version: "0.3.0"
+date-released: "2026-12-18"
 keywords:
   - network-medicine
   - computational-biology

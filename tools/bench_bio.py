@@ -303,7 +303,24 @@ def main() -> int:
             cli_path,
             ["panel", str(bin_path), str(tsv_path), "--perms", str(perms), "--threads", str(ncpu), "--mode", "guney"],
         )
-        print(f"  bpath ({ncpu}T): {panel_bpath_mt['total_ms']:.1f} ms")
+        print(f"  bpath f64 ({ncpu}T, kernel={panel_bpath_mt['detected_kernel']}): {panel_bpath_mt['total_ms']:.1f} ms")
+
+        panel_compact_mt = run_cli(
+            cli_path,
+            [
+                "panel",
+                str(bin_path),
+                str(tsv_path),
+                "--perms",
+                str(perms),
+                "--threads",
+                str(ncpu),
+                "--mode",
+                "guney",
+                "--compact",
+            ],
+        )
+        print(f"  bpath compact f32 ({ncpu}T, 8 B/arc): {panel_compact_mt['total_ms']:.1f} ms")
 
         panel_heap_mt = run_cli(
             cli_path,
@@ -327,6 +344,21 @@ def main() -> int:
             cli_path,
             ["panel", str(bin_path), str(tsv_path), "--perms", "200", "--threads", "1", "--mode", "guney"],
         )
+        panel_compact_1t = run_cli(
+            cli_path,
+            [
+                "panel",
+                str(bin_path),
+                str(tsv_path),
+                "--perms",
+                "200",
+                "--threads",
+                "1",
+                "--mode",
+                "guney",
+                "--compact",
+            ],
+        )
         panel_heap_1t = run_cli(
             cli_path,
             [
@@ -343,10 +375,17 @@ def main() -> int:
             ],
         )
         print(
-            f"  1T (200 perms): bpath={panel_bpath_1t['total_ms']:.1f} ms vs "
+            f"  1T (200 perms): compact_f32={panel_compact_1t['total_ms']:.1f} ms, "
+            f"bpath_f64={panel_bpath_1t['total_ms']:.1f} ms vs "
             f"heap4={panel_heap_1t['total_ms']:.1f} ms "
-            f"({panel_heap_1t['total_ms'] / panel_bpath_1t['total_ms']:.2f}x)"
+            f"(f64 {panel_heap_1t['total_ms'] / panel_bpath_1t['total_ms']:.2f}x, "
+            f"compact {panel_heap_1t['total_ms'] / panel_compact_1t['total_ms']:.2f}x)"
         )
+
+        # Menche et al. (Science 2015) / Cheng et al. (Nat. Commun. 2019) drug-drug network separation
+        print("Running Menche/Cheng Drug-Drug Network Separation s_AB across all 28 FDA drug pairs...")
+        drug_sep = run_cli(cli_path, ["separation", str(bin_path), "--panel", str(tsv_path)])
+        print(f"  28 FDA drug pairs evaluated in {drug_sep['total_ms']:.2f} ms")
 
         # Optional text-mining-free (experimental + database channels) sensitivity check
         expdb_summary = None
@@ -384,9 +423,11 @@ def main() -> int:
         tsv_path.unlink(missing_ok=True)
 
     acc = summarize_panel_accuracy(panel, panel_bpath_mt)
+    compact_acc = summarize_panel_accuracy(panel, panel_compact_mt)
     print(
         f"  Biological validation (zero-leakage Guney): AUROC={acc['auroc']:.4f} "
-        f"(95% CI [{acc['auroc_ci95_low']:.3f}, {acc['auroc_ci95_high']:.3f}]), "
+        f"(compact f32 AUROC={compact_acc['auroc']:.4f}, "
+        f"95% CI [{acc['auroc_ci95_low']:.3f}, {acc['auroc_ci95_high']:.3f}]), "
         f"median known Z={acc['median_known_z']:+.2f}, median off-indication Z={acc['median_off_z']:+.2f}, "
         f"strong off-diagonal hits (Z<=-2): {len(acc['top_off_diagonal_candidates'])}"
     )
@@ -395,12 +436,15 @@ def main() -> int:
     print("Benchmarking pure-Python heapq baseline on same STRING v12 graph...")
     py_bench = python_heapq_benchmark(bin_path, trials=12)
     bpath_mt_per_call = panel_bpath_mt["total_ms"] / (64.0 * (perms + 1))
+    compact_mt_per_call = panel_compact_mt["total_ms"] / (64.0 * (perms + 1))
     bpath_1t_per_call = panel_bpath_1t["total_ms"] / (64.0 * 201.0)
+    compact_1t_per_call = panel_compact_1t["total_ms"] / (64.0 * 201.0)
     heap_1t_per_call = panel_heap_1t["total_ms"] / (64.0 * 201.0)
     print(
         f"  Python heapq: {py_bench['median_ms_per_call']:.2f} ms/call vs "
-        f"bpath 1T: {bpath_1t_per_call:.3f} ms/call ({py_bench['median_ms_per_call'] / bpath_1t_per_call:.1f}x) vs "
-        f"bpath {ncpu}T: {bpath_mt_per_call:.4f} ms/call ({py_bench['median_ms_per_call'] / bpath_mt_per_call:.1f}x)"
+        f"bpath f64 1T: {bpath_1t_per_call:.3f} ms/call ({py_bench['median_ms_per_call'] / bpath_1t_per_call:.1f}x) vs "
+        f"compact f32 1T: {compact_1t_per_call:.3f} ms/call ({py_bench['median_ms_per_call'] / compact_1t_per_call:.1f}x) vs "
+        f"compact f32 {ncpu}T: {compact_mt_per_call:.4f} ms/call ({py_bench['median_ms_per_call'] / compact_mt_per_call:.1f}x)"
     )
 
     # Perturbation / Bypass / Synthetic Lethality panels
@@ -458,6 +502,81 @@ def main() -> int:
         f"top #1: {bc_global['top_bottlenecks'][0]['gene']}"
     )
 
+    # Interactome Voronoi partitioning (8 B/arc compact mode, RTK + DDR receptor panel)
+    print("Running Interactome Voronoi Partitioning (8 B/arc compact mode, RTK + DDR receptors, tau=0.50)...")
+    voronoi_rtk = run_cli(
+        cli_path,
+        [
+            "voronoi",
+            str(bin_path),
+            "--seeds",
+            "EGFR,ERBB2,MET,IGF1R,ATM,ATR",
+            "--min-conf",
+            "0.50",
+            "--top",
+            "15",
+        ],
+    )
+    print(
+        f"  Partitioned {voronoi_rtk['settled_proteins']:,} human proteins into 6 receptor territories in "
+        f"{voronoi_rtk['ms']:.2f} ms"
+    )
+
+    # Advanced signaling pathways: Bi-ALT(16), Arc-State Turn Restrictions, FIFO Circadian
+    print("Running Advanced Signaling Pathway benchmarks (Bi-ALT, Turn Restrictions, Circadian)...")
+    pw_uni = run_cli(cli_path, ["pathway", str(bin_path), "TLR4", "BRCA2", "--repeats", "200"])
+    pw_alt = run_cli(cli_path, ["pathway", str(bin_path), "TLR4", "BRCA2", "--landmarks", "16", "--repeats", "200"])
+    pw_egfr_base = run_cli(cli_path, ["pathway", str(bin_path), "EGFR", "MYC", "--repeats", "100"])
+    forbid_spec = ""
+    circ_hub = "TP53"
+    if len(pw_egfr_base["path"]) >= 3:
+        u0, v0, w0 = pw_egfr_base["path"][0], pw_egfr_base["path"][1], pw_egfr_base["path"][2]
+        forbid_spec = f"{u0}:{v0}:{w0}"
+        circ_hub = v0
+    pw_turns = run_cli(
+        cli_path,
+        [
+            "pathway",
+            str(bin_path),
+            "EGFR",
+            "MYC",
+            "--forbid-triplets",
+            forbid_spec,
+            "--no-backtrack",
+            "--repeats",
+            "100",
+        ],
+    )
+    circ_spec = f"{circ_hub}:12:2.5"
+    pw_circ_t0 = run_cli(
+        cli_path,
+        ["pathway", str(bin_path), "EGFR", "MYC", "--depart", "0", "--circadian", circ_spec, "--repeats", "100"],
+    )
+    pw_circ_t12 = run_cli(
+        cli_path,
+        ["pathway", str(bin_path), "EGFR", "MYC", "--depart", "12", "--circadian", circ_spec, "--repeats", "100"],
+    )
+    print(
+        f"  TLR4->BRCA2: sublinear={pw_uni['query_ms']:.4f} ms vs Bi-ALT(16)={pw_alt['query_ms']:.4f} ms "
+        f"({pw_uni['query_ms'] / max(pw_alt['query_ms'], 1e-6):.2f}x) | "
+        f"Turn-constrained EGFR->MYC ({forbid_spec} forbidden): {' -> '.join(pw_turns['path'])}"
+    )
+
+    csr_bytes = panel_bpath_mt["csr_bytes"]
+    compact_bytes = panel_bpath_mt["compact_bytes"]
+    ram_saving_pct = round(100.0 * (1.0 - compact_bytes / csr_bytes), 1) if csr_bytes else 0.0
+    hw["detected_simd_kernel"] = panel_bpath_mt["detected_kernel"]
+
+    sep_pairs_sorted = sorted(drug_sep["drug_pairs"], key=lambda r: r["s_ab"])
+    drug_sep_summary = {
+        "num_drugs": drug_sep["num_drugs"],
+        "num_pairs": len(drug_sep["drug_pairs"]),
+        "total_ms": round(drug_sep["total_ms"], 3),
+        "most_overlapping": sep_pairs_sorted[:6],
+        "most_separated": list(reversed(sep_pairs_sorted[-6:])),
+        "all_pairs": drug_sep["drug_pairs"],
+    }
+
     data_dir = bin_path.parent
     summary = {
         "graph": {
@@ -465,30 +584,55 @@ def main() -> int:
             "proteins": panel_bpath_mt["n"],
             "directed_arcs": panel_bpath_mt["m"],
             "undirected_edges": panel_bpath_mt["m"] // 2,
+            "csr_bytes": csr_bytes,
+            "compact_bytes": compact_bytes,
+            "compact_ram_saving_pct": ram_saving_pct,
             "info_sha256": sha256_if_exists(data_dir / "9606.protein.info.v12.0.txt.gz"),
             "links_sha256": sha256_if_exists(data_dir / "9606.protein.links.v12.0.txt.gz"),
         },
         "hardware": hw,
         "drug_repurposing": {
             "mode": "guney",
+            "detected_kernel": panel_bpath_mt["detected_kernel"],
             "max_target_disease_overlap": max_ov,
             "perms": perms,
             "total_ms_bpath_mt": round(panel_bpath_mt["total_ms"], 2),
+            "total_ms_compact_mt": round(panel_compact_mt["total_ms"], 2),
             "total_ms_heap_mt": round(panel_heap_mt["total_ms"], 2),
             "speedup_mt_vs_heap": round(panel_heap_mt["total_ms"] / panel_bpath_mt["total_ms"], 2),
+            "speedup_compact_mt_vs_heap": round(panel_heap_mt["total_ms"] / panel_compact_mt["total_ms"], 2),
             "ms_per_call_bpath_1t": round(bpath_1t_per_call, 4),
+            "ms_per_call_compact_1t": round(compact_1t_per_call, 4),
             "ms_per_call_heap_1t": round(heap_1t_per_call, 4),
             "speedup_1t_vs_heap": round(heap_1t_per_call / bpath_1t_per_call, 2),
+            "speedup_compact_1t_vs_heap": round(heap_1t_per_call / compact_1t_per_call, 2),
             "ms_per_call_bpath_mt_eff": round(bpath_mt_per_call, 5),
+            "ms_per_call_compact_mt_eff": round(compact_mt_per_call, 5),
             "python_heapq": py_bench,
             "speedup_1t_vs_python": round(py_bench["median_ms_per_call"] / bpath_1t_per_call, 1),
+            "speedup_compact_1t_vs_python": round(py_bench["median_ms_per_call"] / compact_1t_per_call, 1),
             "speedup_mt_vs_python": round(py_bench["median_ms_per_call"] / bpath_mt_per_call, 1),
+            "speedup_compact_mt_vs_python": round(py_bench["median_ms_per_call"] / compact_mt_per_call, 1),
+            "compact_f32_auroc": compact_acc["auroc"],
             **acc,
             "drugs": panel_bpath_mt["drugs"],
             "diseases": panel_bpath_mt["diseases"],
             "matrix": panel_bpath_mt["matrix"],
         },
         "drug_repurposing_no_textmining": expdb_summary,
+        "drug_separation": drug_sep_summary,
+        "voronoi_rtk_ddr": voronoi_rtk,
+        "advanced_pathways": {
+            "p2p_sublinear": pw_uni,
+            "p2p_bi_alt_16": pw_alt,
+            "bi_alt_query_speedup": round(pw_uni["query_ms"] / max(pw_alt["query_ms"], 1e-6), 2),
+            "egfr_myc_unconstrained": pw_egfr_base,
+            "egfr_myc_forbidden_triplet": forbid_spec,
+            "egfr_myc_turn_constrained": pw_turns,
+            "circadian_spec": circ_spec,
+            "egfr_myc_circadian_0h": pw_circ_t0,
+            "egfr_myc_circadian_12h": pw_circ_t12,
+        },
         "synthetic_lethality": sl_results,
         "betweenness_local_tau050": bc_local,
         "betweenness_global_512": bc_global,

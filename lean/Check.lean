@@ -13,3 +13,6 @@ import Bio
 #print axioms BpathBio.affinity_proximity_exact
 #print axioms BpathBio.brandes_dag_strict_order
 #print axioms BpathBio.brandes_dag_acyclic
+#print axioms BpathBio.alt_landmark_admissible
+#print axioms BpathBio.menche_separation_symm
+#print axioms BpathBio.fifo_arrival_mono

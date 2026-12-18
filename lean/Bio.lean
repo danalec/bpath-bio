@@ -1,11 +1,13 @@
 /-
   Bio.lean — Machine-checked real-arithmetic mathematical contracts for bpath-bio.
 
-  Proves 13 foundational properties over `ℝ` connecting Network Medicine
+  Proves 16 foundational properties over `ℝ` connecting Network Medicine
   (log-probability maximum-likelihood signaling, confidence-bounded sparse
   pruning, exact Guney et al. (2016) & affinity-weighted multi-source proximity,
-  minimum-path knockout monotonicity, and Brandes shortest-path DAG acyclicity)
-  to bpath's exact solver contracts.
+  minimum-path knockout monotonicity, Brandes shortest-path DAG acyclicity,
+  Goldberg-Harrelson ALT landmark admissibility, Menche/Cheng module separation
+  symmetry, and FIFO circadian / temporal arrival monotonicity) to bpath's
+  exact solver contracts.
 
   Scope note: these theorems formalize the underlying real-number mathematical
   model (`ℝ`); they do not formally verify the C99 implementation or IEEE-754
@@ -167,5 +169,30 @@ theorem brandes_dag_acyclic {V : Type*} (d : V → ℝ)
       have htail : List.IsChain tight (w :: x :: xs) := List.IsChain.tail hchain
       have hlast' : (x :: xs).getLast? = some v := by simpa using hlast
       exact lt_trans huw (ih (List.cons_ne_nil x xs) htail hlast')
+
+/-- Goldberg-Harrelson ALT landmark heuristic admissibility: under directed triangle
+    inequalities `dist L t ≤ dist L u + dist u t` and `dist u L ≤ dist u t + dist t L`,
+    the bidirectional landmark lower bound never overestimates `dist u t`. -/
+theorem alt_landmark_admissible {V : Type*} (dist : V → V → ℝ) (L u t : V)
+    (htri₁ : dist L t ≤ dist L u + dist u t)
+    (htri₂ : dist u L ≤ dist u t + dist t L) :
+    max (dist L t - dist L u) (dist u L - dist t L) ≤ dist u t := by
+  exact max_le (by linarith) (by linarith)
+
+/-- Menche et al. (2015) / Cheng et al. (2019) network separation symmetry:
+    `s_AB = ⟨d_AB⟩ - (⟨d_AA⟩ + ⟨d_BB⟩) / 2` satisfies `s_AB = s_BA`. -/
+theorem menche_separation_symm (sum_ab sum_ba card_a card_b d_aa d_bb : ℝ) :
+    (sum_ab + sum_ba) / (card_a + card_b) - (d_aa + d_bb) / 2 =
+      (sum_ba + sum_ab) / (card_b + card_a) - (d_bb + d_aa) / 2 := by
+  ring
+
+/-- FIFO non-overtaking arrival monotonicity for temporal / circadian signaling:
+    when time-dependent traversal weight `w` satisfies the FIFO bound
+    `-(t₂ - t₁) ≤ w t₂ - w t₁` (slope `≥ -1` for `t₁ < t₂`), departing at `t₁`
+    arrives no later than departing at `t₂` (`t₁ + w t₁ ≤ t₂ + w t₂`). -/
+theorem fifo_arrival_mono (w : ℝ → ℝ) {t₁ t₂ : ℝ}
+    (hfifo : -(t₂ - t₁) ≤ w t₂ - w t₁) :
+    t₁ + w t₁ ≤ t₂ + w t₂ := by
+  linarith
 
 end BpathBio

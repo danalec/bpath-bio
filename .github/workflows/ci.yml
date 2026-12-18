@@ -28,7 +28,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            gcc clang clang-tidy cmake ninja-build python3
+            gcc clang clang-tidy lld llvm cmake ninja-build python3
 
       - name: GCC Release build & CTest (-Werror)
         run: |
@@ -108,7 +108,7 @@ jobs:
           restore-keys: |
             lean4-bio-
 
-      - name: Build Bio.lean & audit all 13 theorems (zero sorry, standard axioms)
+      - name: Build Bio.lean & audit all 16 theorems (zero sorry, standard axioms)
         run: |
           cd lean
           lake exe cache get
@@ -132,6 +132,9 @@ jobs:
             "BpathBio.affinity_proximity_exact",
             "BpathBio.brandes_dag_strict_order",
             "BpathBio.brandes_dag_acyclic",
+            "BpathBio.alt_landmark_admissible",
+            "BpathBio.menche_separation_symm",
+            "BpathBio.fifo_arrival_mono",
           ]
           lines = [l.strip() for l in out.splitlines() if l.strip()]
           assert len(lines) == len(expected), f"expected {len(expected)} lines, got {len(lines)}"
@@ -139,5 +142,5 @@ jobs:
             assert name in line, f"missing {name} in {line}"
             assert "sorryAx" not in line, f"sorryAx found: {line}"
             assert "depends on axioms: [propext, Classical.choice, Quot.sound]" in line, f"unexpected axioms: {line}"
-          print("OK: all 13 Lean 4 theorems verified under standard axioms only!")
+          print("OK: all 16 Lean 4 theorems verified under standard axioms only!")
           ' "$OUT"
