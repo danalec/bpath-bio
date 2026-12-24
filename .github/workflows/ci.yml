@@ -1,0 +1,151 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  c99-tests-and-sanitizers:
+    name: C99 GCC+Clang, ASan+UBSan & Report Gate
+    if: github.event_name != 'pull_request' || contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Install compilers, CMake & static analysis tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc clang clang-tidy lld llvm cmake ninja-build python3
+
+      - name: GCC Release build & CTest (-Werror)
+        run: |
+          cmake -S . -B build/gcc-release -G Ninja -DCMAKE_C_COMPILER=gcc \
+            -DCMAKE_BUILD_TYPE=Release -DBPATH_BIO_WERROR=ON \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+          cmake --build build/gcc-release -j
+          ctest --test-dir build/gcc-release --output-on-failure -V
+
+      - name: CMake install & package export smoke check
+        run: |
+          cmake --install build/gcc-release --prefix build/install-prefix
+          test -f build/install-prefix/lib/cmake/bpath_bio/bpath_bioConfig.cmake
+          test -f build/install-prefix/include/bpath_bio/bpath_bio.h
+
+      - name: Clang Release build & CTest (-Werror)
+        run: |
+          cmake -S . -B build/clang-release -G Ninja -DCMAKE_C_COMPILER=clang \
+            -DCMAKE_BUILD_TYPE=Release -DBPATH_BIO_WERROR=ON \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+          cmake --build build/clang-release -j
+          ctest --test-dir build/clang-release --output-on-failure -V
+
+      - name: Clang ASan + UBSan build & CTest
+        run: |
+          cmake -S . -B build/asan -G Ninja -DCMAKE_C_COMPILER=clang \
+            -DCMAKE_BUILD_TYPE=Debug -DBPATH_BIO_WERROR=ON \
+            -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" \
+            -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
+          cmake --build build/asan -j
+          ctest --test-dir build/asan --output-on-failure -V
+
+      - name: Clang libFuzzer smoke run (BPBIO001 binary parser)
+        run: |
+          cmake -S . -B build/fuzz -G Ninja -DCMAKE_C_COMPILER=clang \
+            -DBPATH_BIO_WERROR=ON -DBPATH_BIO_BUILD_FUZZER=ON -DBPATH_BIO_BUILD_TESTS=OFF
+          cmake --build build/fuzz -j --target fuzz_load_bin
+          mkdir -p build/fuzz-corpus
+          cp fuzz/corpus/* build/fuzz-corpus/
+          ./build/fuzz/fuzz_load_bin build/fuzz-corpus -max_total_time=10 -print_final_stats=1
+
+      - name: Static analysis (clang-tidy)
+        run: |
+          clang-tidy -p build/clang-release \
+            --checks='-*,bugprone-*,clang-analyzer-*,-bugprone-easily-swappable-parameters,-bugprone-branch-clone,-bugprone-reserved-identifier,-bugprone-signed-bitwise,-clang-analyzer-security.ArrayBound,-clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling' \
+            --warnings-as-errors='*' \
+            src/bpath_bio.c src/bpath_bio_cli.c
+
+      - name: Python lint (ruff) & reproducible HTML report gate
+        run: |
+          python3 -m pip install --quiet ruff
+          ruff check --select E4,E7,E9,F,W,B,UP,SIM,PIE,C4,RUF --ignore RUF001 tools/
+          python3 -Wall -B tools/render_report.py
+          git diff --exit-code results/bpath_bio_report.html
+
+  lean4:
+    name: Lean 4 & Axiom Audit
+    if: github.event_name != 'pull_request' || contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install elan
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+            | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Cache Lean .lake packages & build artifacts
+        uses: actions/cache@v6
+        with:
+          path: |
+            lean/.lake
+            ~/.cache/mathlib
+          key: lean4-bio-${{ hashFiles('lean/lean-toolchain', 'lean/lake-manifest.json') }}
+          restore-keys: |
+            lean4-bio-
+
+      - name: Build Bio.lean & audit all 16 theorems (zero sorry, standard axioms)
+        run: |
+          cd lean
+          lake exe cache get
+          BUILD_OUT=$(lake build --no-ansi 2>&1)
+          echo "$BUILD_OUT"
+          if printf '%s\n' "$BUILD_OUT" | grep -Eq 'warning:|⚠'; then
+            echo "ERROR: Lean build emitted warnings" >&2
+            exit 1
+          fi
+          OUT=$(lake env lean -DwarningAsError=true Check.lean 2>&1)
+          echo "$OUT"
+          python3 -c '
+          import sys
+          out = sys.argv[1]
+          expected = [
+            "BpathBio.negLog_nonneg",
+            "BpathBio.negLog_mul_eq_add",
+            "BpathBio.negLog_antitone",
+            "BpathBio.pathProb_pos",
+            "BpathBio.pathWeight_eq_negLog_pathProb",
+            "BpathBio.confidence_cutoff_iff",
+            "BpathBio.knockout_pathWeight_mono",
+            "BpathBio.knockout_minWeight_mono",
+            "BpathBio.guney_proximity_exact",
+            "BpathBio.guney_undirected_symm",
+            "BpathBio.affinity_proximity_exact",
+            "BpathBio.brandes_dag_strict_order",
+            "BpathBio.brandes_dag_acyclic",
+            "BpathBio.alt_landmark_admissible",
+            "BpathBio.menche_separation_symm",
+            "BpathBio.fifo_arrival_mono",
+          ]
+          lines = [l.strip() for l in out.splitlines() if l.strip()]
+          assert len(lines) == len(expected), f"expected {len(expected)} lines, got {len(lines)}"
+          for name, line in zip(expected, lines):
+            assert name in line, f"missing {name} in {line}"
+            assert "sorryAx" not in line, f"sorryAx found: {line}"
+            assert "depends on axioms: [propext, Classical.choice, Quot.sound]" in line, f"unexpected axioms: {line}"
+          print("OK: all 16 Lean 4 theorems verified under standard axioms only!")
+          ' "$OUT"

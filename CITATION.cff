@@ -1,0 +1,43 @@
+cff-version: 1.2.0
+title: "bpath-bio: Exact Network Medicine, Drug Repurposing & In-Silico Synthetic Lethality Engine"
+message: "If you use bpath-bio in academic work, please cite this software and the underlying bpath solver."
+type: software
+authors:
+  - family-names: "Yamaguchi"
+    given-names: "Dan Alec"
+    email: "danalec@gmail.com"
+    orcid: "https://orcid.org/0009-0002-9725-7779"
+repository-code: "https://github.com/danalec/bpath-bio"
+license: AGPL-3.0-only
+version: "0.3.0"
+date-released: "2026-12-24"
+keywords:
+  - network-medicine
+  - computational-biology
+  - drug-repurposing
+  - synthetic-lethality
+  - shortest-paths
+  - brandes-betweenness
+  - c99
+  - lean4
+references:
+  - type: software
+    title: "bpath: Adaptive Shortest-Path Engine"
+    doi: "10.5281/zenodo.25328477"
+    repository-code: "https://github.com/danalec/bpath"
+  - type: article
+    title: "Network-based in silico drug efficacy screening"
+    authors:
+      - family-names: Guney
+        given-names: Emre
+      - family-names: Menche
+        given-names: Jörg
+      - family-names: Vidal
+        given-names: Marc
+      - family-names: Barabási
+        given-names: Albert-László
+    journal: "Nature Communications"
+    volume: 7
+    pages: "10331"
+    year: 2016
+    doi: "10.1038/ncomms10331"

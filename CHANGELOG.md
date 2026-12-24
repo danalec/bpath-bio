@@ -1,0 +1,12 @@
+# Changelog
+
+All notable changes to `bpath-bio` are documented in this file.
+
+## [0.3.0] - 2026-12-24
+
+- **Dual-Licensed Release (`AGPL-3.0-only + Commercial`)**: licensed under **GNU AGPL-3.0-only** ([`LICENSE`](LICENSE)) for open-source use or a commercial license (`danalec@gmail.com`), paired with [`danalec/bpath`](https://github.com/danalec/bpath) `v0.2.0` (`7064ca3`).
+- **Runtime SIMD Dispatch & `8 B/arc` Compact Interactome Mode**: runtime `CPUID + OSXSAVE + XGETBV(0)` SIMD kernel selection (`avx512`, `avx2`, `simd128`, `swar_pipe`, `swar`, `scalar`), Fat LTO (`-flto=auto` / `-flto -fuse-ld=lld`), and `8 B/arc` `float32` compact mode (`opts.use_compact_f32` / CLI `panel --compact`), reducing STRING v12 CSR RAM by 49.6% (`3.86 MB` vs. `7.65 MB`) with deterministic lock-free multi-threaded Monte Carlo permutations.
+- **Exact Guney Drug–Disease Proximity & Zero-Leakage STRING v12 Validation**: single-call multi-source target-averaged proximity $d_c(D, T)$ (`BPATH_BIO_DC_GUNEY`) and disease-centric affinity-weighted proximity (`BPATH_BIO_DC_DISEASE_CENTRIC`), validated on bare-metal CachyOS across 16,201 human proteins (473,860 directed CSR arcs, zero target/disease overlap, plus text-mining-free `experimental + database` sensitivity analysis).
+- **Deterministic Parallel Brandes Betweenness, Voronoi, Separation & Perturbation**: bit-identical fixed-tile parallel Brandes betweenness across all 16,201 human proteins, `8 B/arc` compact receptor Voronoi partitioning (`bpath_bio_voronoi`), Menche/Cheng module separation $s_{AB}$ (`bpath_bio_separation`), and single/pairwise synthetic-lethality knockout screening (`bpath_bio_single_knockouts`, `bpath_bio_synthetic_lethality`).
+- **Peripheral Landmarks (`Bi-ALT`), Binding-Interface Turn Restrictions & 24h Circadian Signaling**: symmetric Goldberg–Harrelson `Bi-ALT` point-to-point signaling search (`bpath_bio_landmarks_build`, `bpath_bio_shortest_pathway`), arc-state mutually exclusive 2-hop binding triplet restrictions (`bpath_bio_reconstruct_path_constrained`) with zero line-graph blowup, and periodic 24-hour FIFO temporal signaling (`bpath_bio_temporal_pathway`).
+- **Formal Verification & Hardening**: 16 zero-`sorry` Lean 4 real-arithmetic theorems (`lean/Bio.lean`, `warningAsError = true`), 11 C99 unit & randomized oracle property test suites, strict GCC/Clang `-Werror` gates, ASan+UBSan, `clang-tidy`, CodeQL, and `fuzz_load_bin` libFuzzer coverage.

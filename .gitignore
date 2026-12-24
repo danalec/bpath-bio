@@ -1,0 +1,113 @@
+# ---------------------------------------------------------------------------
+# Build outputs
+# ---------------------------------------------------------------------------
+build/
+build-*/
+cmake-build-*/
+out/
+CMakeUserPresets.json
+compile_commands.json
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.so.*
+*.dylib
+*.dll
+*.exe
+*.pdb
+*.gcda
+*.gcno
+*.profraw
+*.profdata
+
+# Fuzzing artifacts (keep only the curated seed corpus in fuzz/corpus/)
+crash-*
+leak-*
+timeout-*
+oom-*
+slow-unit-*
+fuzz/corpus-run/
+
+# ---------------------------------------------------------------------------
+# Data downloads & local experiment outputs (reproduced by tools/*.py)
+# ---------------------------------------------------------------------------
+data/string_v12/
+*.part
+
+# ---------------------------------------------------------------------------
+# Lean / Lake
+# ---------------------------------------------------------------------------
+lean/.lake/
+lean/build/
+
+# ---------------------------------------------------------------------------
+# Python
+# ---------------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.ruff_cache/
+.mypy_cache/
+.pytest_cache/
+
+# ---------------------------------------------------------------------------
+# Secrets & local environment
+# ---------------------------------------------------------------------------
+.env
+.env.*
+*.pem
+*.key
+.netrc
+
+# ---------------------------------------------------------------------------
+# AI assistants, agent state, prompts & chat transcripts — never commit
+# ---------------------------------------------------------------------------
+.gemini/
+.antigravity/
+.agent/
+.agents/
+.claude/
+.codex/
+.cursor/
+.windsurf/
+.continue/
+.aider*
+.copilot/
+.vibe/
+.mistral/
+.kimi/
+.minimax/
+.deepseek/
+.pi/
+.specstory/
+.history/
+.idea/workspace.xml
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+.cursorrules
+.windsurfrules
+.clinerules
+.github/copilot-instructions.md
+.github/instructions/
+.github/prompts/
+*.prompt.md
+*.prompt
+prompts/
+transcript*.jsonl
+brain/
+scratch/
+
+# ---------------------------------------------------------------------------
+# Editors & OS
+# ---------------------------------------------------------------------------
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
+Thumbs.db
+desktop.ini
